@@ -1,15 +1,50 @@
 import Foundation
 
-public struct MackeysConfig: Codable, Equatable, Sendable {
+public struct MackeysConfig: Equatable, Sendable {
     public var version: Int
     public var shortcuts: [ShortcutRule]
+    /// Bundle IDs of apps in which every shortcut is off.
+    public var pausedApps: [String]
+    /// IDs are unique, but there may be rules that `RemapValidator` rejects. Those are kept, reported and not applied.
+    public var remaps: [KeyRemap]
 
-    public init(version: Int, shortcuts: [ShortcutRule]) {
+    public init(version: Int, shortcuts: [ShortcutRule], pausedApps: [String] = [], remaps: [KeyRemap] = []) {
         self.version = version
         self.shortcuts = shortcuts
+        self.pausedApps = pausedApps
+        self.remaps = remaps
     }
 
     public static let defaultConfig = MackeysConfig(version: 1, shortcuts: [])
+}
+
+extension MackeysConfig: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case shortcuts
+        case pausedApps
+        case remaps
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        version = try container.decode(Int.self, forKey: .version)
+        shortcuts = try container.decode([ShortcutRule].self, forKey: .shortcuts)
+        pausedApps = try container.decodeIfPresent([String].self, forKey: .pausedApps) ?? []
+        remaps = try container.decodeIfPresent([KeyRemap].self, forKey: .remaps) ?? []
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(version, forKey: .version)
+        try container.encode(shortcuts, forKey: .shortcuts)
+        if !pausedApps.isEmpty {
+            try container.encode(pausedApps, forKey: .pausedApps)
+        }
+        if !remaps.isEmpty {
+            try container.encode(remaps, forKey: .remaps)
+        }
+    }
 }
 
 public struct ShortcutRule: Equatable, Identifiable, Sendable {
@@ -110,68 +145,4 @@ extension ShortcutScope: Codable {
             try container.encode(apps, forKey: .apps)
         }
     }
-}
-
-public enum ShortcutAction: Equatable, Sendable {
-    case openApp(bundleId: String)
-    case window(WindowAction)
-    case system(SystemAction)
-}
-
-extension ShortcutAction: Codable {
-    private enum CodingKeys: String, CodingKey {
-        case type
-        case bundleId
-        case name
-    }
-
-    private enum ActionType: String, Codable {
-        case openApp
-        case window
-        case system
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        let type = try container.decode(ActionType.self, forKey: .type)
-
-        switch type {
-        case .openApp:
-            self = .openApp(bundleId: try container.decode(String.self, forKey: .bundleId))
-        case .window:
-            self = .window(try container.decode(WindowAction.self, forKey: .name))
-        case .system:
-            self = .system(try container.decode(SystemAction.self, forKey: .name))
-        }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-
-        switch self {
-        case .openApp(let bundleId):
-            try container.encode(ActionType.openApp, forKey: .type)
-            try container.encode(bundleId, forKey: .bundleId)
-        case .window(let action):
-            try container.encode(ActionType.window, forKey: .type)
-            try container.encode(action, forKey: .name)
-        case .system(let action):
-            try container.encode(ActionType.system, forKey: .type)
-            try container.encode(action, forKey: .name)
-        }
-    }
-}
-
-public enum WindowAction: String, Codable, Equatable, CaseIterable, Sendable {
-    case maximize
-    case minimize
-    case leftHalf
-    case rightHalf
-    case topHalf
-    case bottomHalf
-    case center
-}
-
-public enum SystemAction: String, Codable, Equatable, CaseIterable, Sendable {
-    case screenshot
 }

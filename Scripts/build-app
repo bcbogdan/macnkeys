@@ -1,0 +1,121 @@
+#!/bin/bash
+set -euo pipefail
+
+usage() {
+    cat <<'EOF'
+Usage: Scripts/build-app
+
+Builds, signs and verifies dist/Mackeys.app.
+
+Environment:
+  MACKEYS_SIGN_IDENTITY  Signing identity (name or SHA-1), or "-" for ad hoc.
+                         Default: the only Apple Development identity.
+  MACKEYS_SIGN_TIMEOUT   Seconds to wait for codesign. Default: 60.
+  MACKEYS_BUNDLE_ID      Bundle identifier. macOS treats each one as a separate app.
+  MACKEYS_VERSION        Version shown to users. Default: the one in Packaging/Info.plist.
+  MACKEYS_BUILD_NUMBER   Default: the number of commits.
+EOF
+}
+
+fail() {
+    echo "error: $*" >&2
+    exit 1
+}
+
+# Prints the identity to sign with, or "-" for ad hoc.
+signing_identity() {
+    if [[ -n "${MACKEYS_SIGN_IDENTITY:-}" ]]; then
+        echo "$MACKEYS_SIGN_IDENTITY"
+        return
+    fi
+
+    local listing identities count
+    listing=$(security find-identity -v -p codesigning) || fail "Could not list signing identities."
+    identities=$(sed -n '/CSSMERR/d; /"Apple Development: /p' <<<"$listing")
+    count=$(grep -c . <<<"$identities" || true)
+
+    case "$count" in
+        0) echo "-" ;;
+        1) awk '{ print $2 }' <<<"$identities" ;;
+        *)
+            echo "$identities" >&2
+            fail "Several Apple Development identities found. Set MACKEYS_SIGN_IDENTITY to one of the SHA-1 values above."
+            ;;
+    esac
+}
+
+# codesign waits indefinitely on a keychain prompt, so the alarm set here ends it.
+sign() {
+    local identity=$1 bundle=$2 status=0
+    perl -e 'alarm shift; exec { $ARGV[0] } @ARGV or die "exec: $!\n"' "$sign_timeout" \
+        codesign --force --sign "$identity" --options runtime --timestamp=none \
+        --entitlements Packaging/Mackeys.entitlements "$bundle" || status=$?
+
+    if [[ $status -eq 142 ]]; then
+        fail "Signing did not finish within ${sign_timeout}s, probably because of a keychain prompt." \
+            "Run again and choose Always Allow, raise MACKEYS_SIGN_TIMEOUT, or set MACKEYS_SIGN_IDENTITY=- for ad hoc."
+    elif [[ $status -ne 0 ]]; then
+        fail "codesign failed with status $status."
+    fi
+}
+
+case "${1:-}" in
+    "") ;;
+    -h | --help) usage; exit 0 ;;
+    *) usage >&2; exit 64 ;;
+esac
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+sign_timeout=${MACKEYS_SIGN_TIMEOUT:-60}
+[[ "$sign_timeout" =~ ^[1-9][0-9]*$ ]] || fail "MACKEYS_SIGN_TIMEOUT must be a positive number of seconds."
+identity=$(signing_identity)
+
+plutil -lint Packaging/Info.plist Packaging/Mackeys.entitlements
+
+# Kept apart from .build, so packaging does not wait for or invalidate development builds.
+swift_build=(swift build --configuration release --product Mackeys --scratch-path .build/packaging)
+"${swift_build[@]}"
+products=$("${swift_build[@]}" --show-bin-path)
+
+# SwiftPM looks for resource bundles next to Contents, where codesign does not allow them.
+if compgen -G "$products/Mackeys_*.bundle" >/dev/null; then
+    fail "A target has SwiftPM resources, which this script cannot package yet."
+fi
+
+mkdir -p dist
+staging=$(mktemp -d dist/.staging.XXXXXX)
+trap 'rm -rf "$staging"' EXIT
+
+bundle="$staging/Mackeys.app"
+info="$bundle/Contents/Info.plist"
+mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
+cp "$products/Mackeys" "$bundle/Contents/MacOS/Mackeys"
+cp Packaging/AppIcon.icns "$bundle/Contents/Resources/AppIcon.icns"
+cp Packaging/Info.plist "$info"
+
+build_number=${MACKEYS_BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}
+plutil -replace CFBundleVersion -string "$build_number" "$info"
+if [[ -n "${MACKEYS_VERSION:-}" ]]; then
+    plutil -replace CFBundleShortVersionString -string "$MACKEYS_VERSION" "$info"
+fi
+if [[ -n "${MACKEYS_BUNDLE_ID:-}" ]]; then
+    [[ "$MACKEYS_BUNDLE_ID" =~ ^[A-Za-z0-9.-]+$ ]] || fail "MACKEYS_BUNDLE_ID may only contain letters, digits, dots and hyphens."
+    plutil -replace CFBundleIdentifier -string "$MACKEYS_BUNDLE_ID" "$info"
+fi
+plutil -lint "$info"
+
+sign "$identity" "$bundle"
+codesign --verify --strict --verbose=2 "$bundle"
+
+rm -rf dist/Mackeys.app
+mv "$bundle" dist/Mackeys.app
+echo "Built $PWD/dist/Mackeys.app"
+
+if [[ "$identity" == "-" ]]; then
+    cat >&2 <<'EOF'
+warning: Signed ad hoc. macOS will treat every rebuild as a different app, so Accessibility,
+warning: Input Monitoring, Screen Recording and Automation must be granted again each time.
+warning: Create an Apple Development certificate in Xcode > Settings > Accounts to avoid this.
+EOF
+fi

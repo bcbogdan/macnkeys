@@ -1,5 +1,4 @@
-import ApplicationServices
-import AppKit
+import CoreGraphics
 import Foundation
 
 @MainActor
@@ -10,9 +9,16 @@ public protocol WindowManaging: AnyObject {
 @MainActor
 public final class WindowActionRunner: WindowManaging {
     private let permissionService: PermissionChecking
+    private let windowSystem: WindowSystem
+    private var history = WindowFrameHistory()
 
-    public init(permissionService: PermissionChecking) {
+    public convenience init(permissionService: PermissionChecking) {
+        self.init(permissionService: permissionService, windowSystem: AccessibilityWindowSystem())
+    }
+
+    init(permissionService: PermissionChecking, windowSystem: WindowSystem) {
         self.permissionService = permissionService
+        self.windowSystem = windowSystem
     }
 
     public func perform(_ action: WindowAction) throws {
@@ -21,115 +27,110 @@ public final class WindowActionRunner: WindowManaging {
             throw WindowActionError.accessibilityPermissionMissing
         }
 
-        guard let window = focusedWindow() else {
-            throw WindowActionError.noFocusedWindow
+        let window = try windowSystem.focusedWindow()
+
+        switch action {
+        case .minimize:
+            try window.minimize()
+        case .toggleFullscreen:
+            try window.setFullscreen(!window.isFullscreen)
+        default:
+            guard !window.isFullscreen else {
+                throw WindowActionError.windowIsFullscreen
+            }
+
+            try move(window, for: action)
+        }
+    }
+
+    private func move(_ window: WindowHandle, for action: WindowAction) throws {
+        let displays = windowSystem.displays
+        guard let primary = displays.first else {
+            throw WindowActionError.noAvailableScreen
         }
 
-        if action == .minimize {
-            try setMinimized(true, for: window)
+        let placer = WindowPlacer(window: window, primaryDisplayHeight: primary.frame.height)
+        let current = try placer.currentFrame()
+        guard let display = ScreenGeometry.display(for: current, in: displays) else {
+            throw WindowActionError.noAvailableScreen
+        }
+
+        if action == .restore {
+            guard let original = history.originalFrame(of: window.id) else {
+                throw WindowActionError.nothingToRestore
+            }
+
+            let isStillOnScreen = displays.contains { $0.frame.intersects(original) }
+            try placer.place(original, keepingInside: isStillOnScreen ? nil : display.visibleFrame)
+            history.forget(window.id)
             return
         }
 
-        let currentFrame = try frame(of: window)
-        let visibleFrame = try screenFrame(containing: currentFrame).visibleFrame
-        let targetFrame = WindowFrameCalculator.frame(for: action, visibleFrame: visibleFrame)
-        try setFrame(targetFrame, for: window)
-    }
+        let target: CGRect
+        let bounds: CGRect
 
-    private func focusedWindow() -> AXUIElement? {
-        guard let app = NSWorkspace.shared.frontmostApplication else {
-            return nil
+        switch action {
+        case .nextDisplay, .previousDisplay:
+            let offset = action == .nextDisplay ? 1 : -1
+            guard let destination = ScreenGeometry.display(offset, from: display, in: displays) else {
+                throw WindowActionError.noOtherDisplay
+            }
+
+            target = WindowFrameCalculator.relocated(current, from: display.visibleFrame, to: destination.visibleFrame)
+            bounds = destination.visibleFrame
+        default:
+            guard let frame = WindowFrameCalculator.frame(for: action, visibleFrame: display.visibleFrame) else {
+                return
+            }
+
+            target = frame
+            bounds = display.visibleFrame
         }
 
-        let appElement = AXUIElementCreateApplication(app.processIdentifier)
-        var value: CFTypeRef?
-        let result = AXUIElementCopyAttributeValue(appElement, kAXFocusedWindowAttribute as CFString, &value)
-        guard result == .success else {
-            return nil
-        }
-
-        return value.map { unsafeBitCast($0, to: AXUIElement.self) }
-    }
-
-    private func frame(of window: AXUIElement) throws -> CGRect {
-        var positionValue: CFTypeRef?
-        var sizeValue: CFTypeRef?
-
-        guard AXUIElementCopyAttributeValue(window, kAXPositionAttribute as CFString, &positionValue) == .success,
-              AXUIElementCopyAttributeValue(window, kAXSizeAttribute as CFString, &sizeValue) == .success,
-              let positionValue,
-              let sizeValue else {
-            throw WindowActionError.couldNotReadWindowFrame
-        }
-
-        var position = CGPoint.zero
-        var size = CGSize.zero
-        AXValueGetValue(positionValue as! AXValue, .cgPoint, &position)
-        AXValueGetValue(sizeValue as! AXValue, .cgSize, &size)
-
-        return CGRect(origin: position, size: size)
-    }
-
-    private func setFrame(_ frame: CGRect, for window: AXUIElement) throws {
-        var origin = frame.origin
-        var size = frame.size
-        guard let position = AXValueCreate(.cgPoint, &origin),
-              let sizeValue = AXValueCreate(.cgSize, &size) else {
-            throw WindowActionError.couldNotSetWindowFrame
-        }
-
-        guard AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, position) == .success,
-              AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, sizeValue) == .success else {
-            throw WindowActionError.couldNotSetWindowFrame
-        }
-    }
-
-    private func setMinimized(_ minimized: Bool, for window: AXUIElement) throws {
-        let value = minimized as CFBoolean
-        guard AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, value) == .success else {
-            throw WindowActionError.couldNotMinimizeWindow
-        }
-    }
-
-    private func screenFrame(containing windowFrame: CGRect) throws -> NSScreen {
-        let center = CGPoint(x: windowFrame.midX, y: windowFrame.midY)
-        if let screen = NSScreen.screens.first(where: { $0.frame.contains(center) }) {
-            return screen
-        }
-
-        if let mainScreen = NSScreen.main {
-            return mainScreen
-        }
-
-        throw WindowActionError.noAvailableScreen
+        let placed = try placer.place(target, keepingInside: bounds)
+        history.recordPlacement(of: window.id, from: current, to: placed)
     }
 }
 
-public enum WindowFrameCalculator {
-    public static func frame(for action: WindowAction, visibleFrame: CGRect) -> CGRect {
-        switch action {
-        case .maximize:
-            return visibleFrame
-        case .minimize:
-            return visibleFrame
-        case .leftHalf:
-            return CGRect(x: visibleFrame.minX, y: visibleFrame.minY, width: visibleFrame.width / 2, height: visibleFrame.height)
-        case .rightHalf:
-            return CGRect(x: visibleFrame.midX, y: visibleFrame.minY, width: visibleFrame.width / 2, height: visibleFrame.height)
-        case .topHalf:
-            return CGRect(x: visibleFrame.minX, y: visibleFrame.midY, width: visibleFrame.width, height: visibleFrame.height / 2)
-        case .bottomHalf:
-            return CGRect(x: visibleFrame.minX, y: visibleFrame.minY, width: visibleFrame.width, height: visibleFrame.height / 2)
-        case .center:
-            let width = visibleFrame.width * 0.7
-            let height = visibleFrame.height * 0.7
-            return CGRect(
-                x: visibleFrame.midX - width / 2,
-                y: visibleFrame.midY - height / 2,
-                width: width,
-                height: height
-            )
+/// Moves one window using Cocoa coordinates.
+@MainActor
+private struct WindowPlacer {
+    let window: WindowHandle
+    let primaryDisplayHeight: CGFloat
+
+    func currentFrame() throws -> CGRect {
+        ScreenGeometry.cocoaRect(fromAccessibility: try window.frame(), primaryDisplayHeight: primaryDisplayHeight)
+    }
+
+    /// Returns the frame the window ended up with, which differs when the app limits its size.
+    @discardableResult
+    func place(_ target: CGRect, keepingInside bounds: CGRect?) throws -> CGRect {
+        if window.isResizable {
+            // macOS limits a window to the display it is on. Shrinking first lets the move succeed,
+            // and sizing again afterwards reaches a size the previous display could not fit.
+            try? window.setSize(target.size)
+            try setOrigin(of: target)
+            try window.setSize(target.size)
+        } else {
+            try setOrigin(of: WindowFrameCalculator.centered(try currentFrame().size, in: target))
         }
+
+        let actual = try currentFrame()
+        guard let bounds else {
+            return actual
+        }
+
+        let shifted = WindowFrameCalculator.shifted(actual, into: bounds)
+        if shifted.origin != actual.origin {
+            try setOrigin(of: shifted)
+        }
+
+        return shifted
+    }
+
+    private func setOrigin(of frame: CGRect) throws {
+        let rect = ScreenGeometry.accessibilityRect(fromCocoa: frame, primaryDisplayHeight: primaryDisplayHeight)
+        try window.setPosition(rect.origin)
     }
 }
 
@@ -139,6 +140,10 @@ public enum WindowActionError: LocalizedError, Equatable, Sendable {
     case couldNotReadWindowFrame
     case couldNotSetWindowFrame
     case couldNotMinimizeWindow
+    case couldNotToggleFullscreen
+    case windowIsFullscreen
+    case nothingToRestore
+    case noOtherDisplay
     case noAvailableScreen
 
     public var errorDescription: String? {
@@ -153,6 +158,14 @@ public enum WindowActionError: LocalizedError, Equatable, Sendable {
             return "Could not move or resize the focused window."
         case .couldNotMinimizeWindow:
             return "Could not minimize the focused window."
+        case .couldNotToggleFullscreen:
+            return "The focused window does not support fullscreen."
+        case .windowIsFullscreen:
+            return "Leave fullscreen before moving or resizing the window."
+        case .nothingToRestore:
+            return "There is no previous frame to restore for this window."
+        case .noOtherDisplay:
+            return "Only one display is connected."
         case .noAvailableScreen:
             return "No screen is available for the window action."
         }

@@ -1,0 +1,187 @@
+#!/usr/bin/env -S xcrun swift
+import AppKit
+
+/// Draws a keycap with the Command symbol on a 1024-point canvas, scaled to each icon size.
+enum Icon {
+    static let canvas: CGFloat = 1024
+    static let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+
+    static func png(pixels: Int) throws -> Data {
+        guard let context = CGContext(
+            data: nil,
+            width: pixels,
+            height: pixels,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            throw IconError.renderingFailed(pixels)
+        }
+
+        context.scaleBy(x: CGFloat(pixels) / canvas, y: CGFloat(pixels) / canvas)
+        draw(pixels <= 32 ? .small : .regular, in: context)
+
+        guard let image = context.makeImage(),
+              let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+            throw IconError.renderingFailed(pixels)
+        }
+
+        return data
+    }
+
+    private struct Layout {
+        var base: CGRect
+        var top: CGRect
+        var symbolSize: CGFloat
+        var strokeWidth: CGFloat
+        var hasShadow: Bool
+
+        static let regular = Layout(
+            base: CGRect(x: 100, y: 100, width: 824, height: 824),
+            top: CGRect(x: 174, y: 224, width: 676, height: 658),
+            symbolSize: 366,
+            strokeWidth: 38,
+            hasShadow: true
+        )
+
+        /// Every edge is a multiple of 64, one pixel at 16 px, and the symbol's lines are centered on pixels.
+        static let small = Layout(
+            base: CGRect(x: 0, y: 0, width: 1024, height: 1024),
+            top: CGRect(x: 64, y: 192, width: 896, height: 768),
+            symbolSize: 512,
+            strokeWidth: 64,
+            hasShadow: false
+        )
+    }
+
+    /// The key top sits high on its base, which shows more of the front edge, like a real keycap.
+    private static func draw(_ layout: Layout, in context: CGContext) {
+        let basePath = roundedRect(layout.base, radius: layout.base.width * 0.225)
+
+        if layout.hasShadow {
+            context.saveGState()
+            context.setShadow(offset: CGSize(width: 0, height: -10), blur: 24, color: color(0x000000, alpha: 0.35))
+            context.addPath(basePath)
+            context.setFillColor(color(0x1B2130))
+            context.fillPath()
+            context.restoreGState()
+        }
+
+        fill(basePath, from: 0x465069, to: 0x1B2130, in: context)
+        fill(roundedRect(layout.top, radius: layout.top.width * 0.18), from: 0xFFFFFF, to: 0xD3DAE8, in: context)
+
+        let center = CGPoint(x: layout.top.midX, y: layout.top.midY)
+        context.addPath(commandSymbol(center: center, size: layout.symbolSize))
+        context.setLineWidth(layout.strokeWidth)
+        context.setLineJoin(.round)
+        context.setStrokeColor(color(0x2B5BD7))
+        context.strokePath()
+    }
+
+    /// A square whose sides run on into a loop at each corner.
+    private static func commandSymbol(center: CGPoint, size: CGFloat) -> CGPath {
+        let radius = size * 0.15625
+        let inner = size / 2 - 2 * radius
+        let path = CGMutablePath()
+
+        for quarter in 0..<4 {
+            let rotation = CGAffineTransform(translationX: center.x, y: center.y)
+                .rotated(by: CGFloat(quarter) * .pi / 2)
+            path.move(to: CGPoint(x: inner, y: -inner), transform: rotation)
+            path.addLine(to: CGPoint(x: inner, y: inner + radius), transform: rotation)
+            path.addArc(
+                center: CGPoint(x: inner + radius, y: inner + radius),
+                radius: radius,
+                startAngle: .pi,
+                endAngle: -.pi / 2,
+                clockwise: true,
+                transform: rotation
+            )
+            path.addLine(to: CGPoint(x: inner, y: inner), transform: rotation)
+        }
+
+        return path
+    }
+
+    private static func roundedRect(_ rect: CGRect, radius: CGFloat) -> CGPath {
+        CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+    }
+
+    private static func fill(_ path: CGPath, from top: UInt32, to bottom: UInt32, in context: CGContext) {
+        let gradient = CGGradient(
+            colorsSpace: colorSpace,
+            colors: [color(top), color(bottom)] as CFArray,
+            locations: [0, 1]
+        )!
+        let bounds = path.boundingBox
+
+        context.saveGState()
+        context.addPath(path)
+        context.clip()
+        context.drawLinearGradient(
+            gradient,
+            start: CGPoint(x: bounds.midX, y: bounds.maxY),
+            end: CGPoint(x: bounds.midX, y: bounds.minY),
+            options: []
+        )
+        context.restoreGState()
+    }
+
+    private static func color(_ hex: UInt32, alpha: CGFloat = 1) -> CGColor {
+        let components = [16, 8, 0].map { CGFloat((hex >> $0) & 0xFF) / 255 }
+        return CGColor(colorSpace: colorSpace, components: components + [alpha])!
+    }
+}
+
+enum IconError: LocalizedError {
+    case renderingFailed(Int)
+    case iconutilFailed(Int32)
+
+    var errorDescription: String? {
+        switch self {
+        case .renderingFailed(let pixels): return "Could not render the icon at \(pixels) px."
+        case .iconutilFailed(let status): return "iconutil failed with status \(status)."
+        }
+    }
+}
+
+func generate(to output: URL) throws {
+    let temporaryDirectory = try FileManager.default.url(
+        for: .itemReplacementDirectory,
+        in: .userDomainMask,
+        appropriateFor: output,
+        create: true
+    )
+    defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
+
+    let iconset = temporaryDirectory.appendingPathComponent("AppIcon.iconset", isDirectory: true)
+    try FileManager.default.createDirectory(at: iconset, withIntermediateDirectories: true)
+
+    for points in [16, 32, 128, 256, 512] {
+        try Icon.png(pixels: points).write(to: iconset.appendingPathComponent("icon_\(points)x\(points).png"))
+        try Icon.png(pixels: points * 2).write(to: iconset.appendingPathComponent("icon_\(points)x\(points)@2x.png"))
+    }
+
+    let iconutil = Process()
+    iconutil.executableURL = URL(fileURLWithPath: "/usr/bin/iconutil")
+    iconutil.arguments = ["--convert", "icns", "--output", output.path, iconset.path]
+    try iconutil.run()
+    iconutil.waitUntilExit()
+
+    guard iconutil.terminationStatus == 0 else {
+        throw IconError.iconutilFailed(iconutil.terminationStatus)
+    }
+}
+
+guard CommandLine.arguments.count == 2 else {
+    FileHandle.standardError.write(Data("Usage: Scripts/generate-icon OUTPUT.icns\n".utf8))
+    exit(64)
+}
+
+do {
+    try generate(to: URL(fileURLWithPath: CommandLine.arguments[1]))
+} catch {
+    FileHandle.standardError.write(Data("error: \(error.localizedDescription)\n".utf8))
+    exit(1)
+}

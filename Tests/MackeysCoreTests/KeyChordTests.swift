@@ -22,8 +22,29 @@ final class KeyChordTests: XCTestCase {
     }
 
     func testFunctionKeysParse() throws {
-        for number in 1...12 {
+        for number in 1...20 {
             XCTAssertEqual(try KeyChord("cmd+f\(number)").rawValue, "cmd+f\(number)")
+        }
+    }
+
+    func testNavigationAndEditingKeysParse() throws {
+        for key in ["home", "end", "pageup", "pagedown", "delete", "forwarddelete"] {
+            XCTAssertEqual(try KeyChord("cmd+\(key)").rawValue, "cmd+\(key)")
+        }
+        XCTAssertEqual(try KeyChord("cmd+backspace").rawValue, "cmd+delete")
+    }
+
+    func testPunctuationParsesByNameAndSymbol() throws {
+        for key in PunctuationKey.allCases {
+            XCTAssertEqual(try KeyChord("cmd+\(key.rawValue)").key, .punctuation(key))
+            XCTAssertEqual(try KeyChord("cmd+\(key.symbol)").rawValue, "cmd+\(key.rawValue)")
+        }
+        XCTAssertEqual(try KeyChord("cmd+plus").rawValue, "cmd+equal")
+    }
+
+    func testKeypadKeysParse() throws {
+        for key in KeypadKey.allCases {
+            XCTAssertEqual(try KeyChord("ctrl+\(key.rawValue)").key, .keypad(key))
         }
     }
 
@@ -43,8 +64,9 @@ final class KeyChordTests: XCTestCase {
         assertParseError("cmd+p+l", .repeatedKey)
         assertParseError("cmd+cmd+p", .duplicateModifier("cmd"))
         assertParseError("hyper+p", .unknownModifier("hyper"))
-        assertParseError("cmd+delete", .unsupportedKey("delete"))
-        assertParseError("cmd+f13", .unsupportedKey("f13"))
+        assertParseError("cmd+f21", .unsupportedKey("f21"))
+        assertParseError("cmd++", .missingBaseKey)
+        assertParseError("cmd+f0", .unsupportedKey("f0"))
     }
 
     private func assertParseError(_ string: String, _ expectedError: KeyChordParseError) {

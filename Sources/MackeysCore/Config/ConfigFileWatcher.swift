@@ -1,90 +1,104 @@
-import Darwin
 import Foundation
 
+/// Reports changes to what the config path leads to: in-place writes, atomic replacements, and
+/// changes to or behind any symlink on the way.
 public final class ConfigFileWatcher {
     private let configURL: URL
     private let debounceInterval: TimeInterval
-    private let queue: DispatchQueue
-    private var source: DispatchSourceFileSystemObject?
-    private var directoryDescriptor: CInt = -1
-    private var debounceWorkItem: DispatchWorkItem?
+    /// Guards all mutable state below.
+    private let queue = DispatchQueue(label: "mackeys.config-watcher")
+    private var watches: [FileSystemWatch] = []
+    private var pendingCheck: DispatchWorkItem?
+    private var lastContents: Data?
     private var onChange: (() -> Void)?
+    private var generation = 0
 
-    public init(
-        configURL: URL,
-        debounceInterval: TimeInterval = 0.25,
-        queue: DispatchQueue = DispatchQueue(label: "mackeys.config-watcher")
-    ) {
+    public init(configURL: URL, debounceInterval: TimeInterval = 0.25) {
         self.configURL = configURL
         self.debounceInterval = debounceInterval
-        self.queue = queue
     }
 
     deinit {
-        stop()
+        // No queue.sync: the last reference can be released on the queue itself.
+        pendingCheck?.cancel()
+        watches.forEach { $0.cancel() }
     }
 
+    /// `onChange` is called on the main queue.
     public func start(onChange: @escaping () -> Void) {
-        stop()
-        self.onChange = onChange
+        queue.sync {
+            reset()
+            self.onChange = onChange
+            rearm()
+            lastContents = try? Data(contentsOf: configURL)
+        }
+    }
 
-        let directoryURL = configURL.deletingLastPathComponent()
-        directoryDescriptor = open(directoryURL.path, O_EVTONLY)
-        guard directoryDescriptor >= 0 else {
+    /// No callback runs after this returns when called on the main thread.
+    public func stop() {
+        queue.sync { reset() }
+    }
+
+    func notifyChangedForTesting() {
+        queue.sync { scheduleCheck(isForced: true) }
+    }
+
+    private func reset() {
+        generation += 1
+        pendingCheck?.cancel()
+        pendingCheck = nil
+        watches.forEach { $0.cancel() }
+        watches = []
+        onChange = nil
+        lastContents = nil
+    }
+
+    private func rearm() {
+        watches.forEach { $0.cancel() }
+
+        guard let resolved = try? ResolvedConfigPath(configURL) else {
+            watches = [configURL.deletingLastPathComponent().path].compactMap(watch(path:))
             return
         }
 
-        let source = DispatchSource.makeFileSystemObjectSource(
-            fileDescriptor: directoryDescriptor,
-            eventMask: [.write, .rename, .delete, .extend, .attrib],
-            queue: queue
-        )
-
-        source.setEventHandler { [weak self] in
-            self?.scheduleReload()
-        }
-
-        source.setCancelHandler { [weak self] in
-            guard let self else {
-                return
-            }
-
-            if self.directoryDescriptor >= 0 {
-                close(self.directoryDescriptor)
-                self.directoryDescriptor = -1
-            }
-        }
-
-        self.source = source
-        source.resume()
+        watches = resolved.decidingDirectories.union([resolved.target.path]).compactMap(watch(path:))
     }
 
-    public func stop() {
-        debounceWorkItem?.cancel()
-        debounceWorkItem = nil
-        source?.cancel()
-        source = nil
-        onChange = nil
+    private func watch(path: String) -> FileSystemWatch? {
+        FileSystemWatch(path: path, queue: queue) { [weak self] in
+            self?.scheduleCheck(isForced: false)
+        }
     }
 
-    public func notifyChangedForTesting() {
-        scheduleReload()
-    }
-
-    private func scheduleReload() {
-        debounceWorkItem?.cancel()
-
-        let workItem = DispatchWorkItem { [weak self] in
-            guard let self else {
-                return
-            }
-
-            DispatchQueue.main.async {
-                self.onChange?()
-            }
+    private func scheduleCheck(isForced: Bool) {
+        guard onChange != nil else {
+            return
         }
 
-        debounceWorkItem = workItem
-        queue.asyncAfter(deadline: .now() + debounceInterval, execute: workItem)
+        pendingCheck?.cancel()
+        let check = DispatchWorkItem { [weak self] in
+            self?.check(isForced: isForced)
+        }
+        pendingCheck = check
+        queue.asyncAfter(deadline: .now() + debounceInterval, execute: check)
+    }
+
+    private func check(isForced: Bool) {
+        // Rearm before reading, so a change made after the read is always reported.
+        rearm()
+        let contents = try? Data(contentsOf: configURL)
+        guard isForced || contents != lastContents else {
+            return
+        }
+
+        lastContents = contents
+        let generation = generation
+        DispatchQueue.main.async { [weak self] in
+            self?.currentCallback(for: generation)?()
+        }
+    }
+
+    private func currentCallback(for generation: Int) -> (() -> Void)? {
+        queue.sync { generation == self.generation ? onChange : nil }
     }
 }

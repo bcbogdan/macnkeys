@@ -8,9 +8,17 @@ public struct ShortcutResolver: Sendable {
     }
 
     public func activeRules(for activeBundleID: String?) -> [ShortcutRule] {
-        config.shortcuts.filter { rule in
+        guard !isPaused(in: activeBundleID) else {
+            return []
+        }
+
+        return config.shortcuts.filter { rule in
             rule.enabled && rule.scope.matches(activeBundleID: activeBundleID)
         }
+    }
+
+    public func isPaused(in bundleID: String?) -> Bool {
+        bundleID.map(config.pausedApps.contains) ?? false
     }
 
     public func activeKeyChords(for activeBundleID: String?) -> Set<KeyChord> {

@@ -6,42 +6,26 @@ final class MackeysAppStateTests: XCTestCase {
     func testInitialStateHasNoShortcuts() {
         let state = MackeysAppState()
 
-        XCTAssertFalse(state.hasShortcuts)
-        XCTAssertEqual(state.shortcuts, [])
-        XCTAssertNil(state.statusMessage)
+        XCTAssertTrue(state.isShortcutsEnabled)
+        XCTAssertEqual(state.activeShortcutCount, 0)
+        XCTAssertEqual(state.shortcutRules, [])
         XCTAssertNil(state.configErrorMessage)
         XCTAssertNil(state.activeBundleID)
+        XCTAssertEqual(state.activeApplicationName, "Unknown App")
         XCTAssertNil(state.actionErrorMessage)
         XCTAssertFalse(state.isAccessibilityPermissionGranted)
     }
 
-    func testBeginAddingShortcutShowsPlaceholderStatus() {
-        let state = MackeysAppState()
-
-        state.beginAddingShortcut()
-
-        XCTAssertEqual(state.statusMessage, "Shortcut editing will be added in a later phase.")
-    }
-
-    func testClearStatusMessage() {
-        let state = MackeysAppState()
-        state.beginAddingShortcut()
-
-        state.clearStatusMessage()
-
-        XCTAssertNil(state.statusMessage)
-    }
-
-    func testReloadValidConfigUpdatesShortcutSummaries() throws {
+    func testReloadValidConfigUpdatesShortcuts() throws {
         let configURL = try makeTemporaryConfigURL()
         let store = ConfigFileStore(configURL: configURL)
         try store.save(.sample)
 
         let state = MackeysAppState(configStore: store)
 
-        XCTAssertEqual(state.shortcuts.count, 1)
-        XCTAssertEqual(state.shortcuts.first?.id, "open-linear")
-        XCTAssertEqual(state.shortcuts.first?.keys, "option+l")
+        XCTAssertEqual(state.shortcutRules.count, 1)
+        XCTAssertEqual(state.shortcutRules.first?.id, "open-linear")
+        XCTAssertEqual(state.shortcutRules.first?.keys.rawValue, "option+l")
         XCTAssertNil(state.configErrorMessage)
     }
 
@@ -54,8 +38,8 @@ final class MackeysAppStateTests: XCTestCase {
 
         state.reloadConfig()
 
-        XCTAssertEqual(state.shortcuts.count, 1)
-        XCTAssertEqual(state.shortcuts.first?.id, "open-linear")
+        XCTAssertEqual(state.shortcutRules.count, 1)
+        XCTAssertEqual(state.shortcutRules.first?.id, "open-linear")
         XCTAssertNotNil(state.configErrorMessage)
     }
 
@@ -65,6 +49,16 @@ final class MackeysAppStateTests: XCTestCase {
         state.activeApplicationDidChange(to: "com.apple.finder")
 
         XCTAssertEqual(state.activeBundleID, "com.apple.finder")
+        XCTAssertEqual(state.activeApplicationName, "com.apple.finder")
+    }
+
+    func testActiveApplicationInfoCanBeInjected() {
+        let state = MackeysAppState()
+
+        state.activeApplicationDidChange(to: ActiveApplicationInfo(name: "Finder", bundleID: "com.apple.finder", icon: nil))
+
+        XCTAssertEqual(state.activeBundleID, "com.apple.finder")
+        XCTAssertEqual(state.activeApplicationName, "Finder")
     }
 
     func testActiveApplicationBundleIDCanChangeRapidly() {
@@ -81,7 +75,7 @@ final class MackeysAppStateTests: XCTestCase {
         let state = MackeysAppState()
         state.activeApplicationDidChange(to: "com.apple.finder")
 
-        state.activeApplicationDidChange(to: nil)
+        state.activeApplicationDidChange(to: nil as String?)
 
         XCTAssertNil(state.activeBundleID)
     }
@@ -98,6 +92,40 @@ final class MackeysAppStateTests: XCTestCase {
         XCTAssertEqual(registry.registeredKeyChords, [])
 
         state.activeApplicationDidChange(to: "com.apple.Terminal")
+        XCTAssertEqual(registry.registeredKeyChords, [try KeyChord("option+l")])
+        XCTAssertEqual(state.activeShortcutCount, 1)
+    }
+
+    func testGlobalDisableUnregistersHotkeysWithoutMutatingConfig() throws {
+        let configURL = try makeTemporaryConfigURL()
+        let store = ConfigFileStore(configURL: configURL)
+        try store.save(.sample)
+        let registry = HotkeyRegistry(backend: AppStateFakeHotkeyBackend())
+        let state = MackeysAppState(configStore: store, hotkeyRegistry: registry)
+        state.activeApplicationDidChange(to: "com.apple.finder")
+        XCTAssertEqual(registry.registeredKeyChords, [try KeyChord("option+l")])
+
+        state.pauseShortcuts()
+
+        XCTAssertFalse(state.isShortcutsEnabled)
+        XCTAssertEqual(state.activeShortcutCount, 0)
+        XCTAssertEqual(registry.registeredKeyChords, [])
+        XCTAssertEqual(try store.load(), .sample)
+    }
+
+    func testGlobalEnableReregistersActiveHotkeys() throws {
+        let configURL = try makeTemporaryConfigURL()
+        let store = ConfigFileStore(configURL: configURL)
+        try store.save(.sample)
+        let registry = HotkeyRegistry(backend: AppStateFakeHotkeyBackend())
+        let state = MackeysAppState(configStore: store, hotkeyRegistry: registry)
+        state.activeApplicationDidChange(to: "com.apple.finder")
+        state.pauseShortcuts()
+
+        state.resumeShortcuts()
+
+        XCTAssertTrue(state.isShortcutsEnabled)
+        XCTAssertEqual(state.activeShortcutCount, 1)
         XCTAssertEqual(registry.registeredKeyChords, [try KeyChord("option+l")])
     }
 
@@ -116,7 +144,7 @@ final class MackeysAppStateTests: XCTestCase {
         XCTAssertEqual(registry.registeredKeyChords, [try KeyChord("option+l")])
     }
 
-    func testHotkeyPressRunsOpenAppAction() throws {
+    func testHotkeyPressRunsOpenAppAction() async throws {
         let configURL = try makeTemporaryConfigURL()
         let store = ConfigFileStore(configURL: configURL)
         try store.save(.sample)
@@ -131,13 +159,13 @@ final class MackeysAppStateTests: XCTestCase {
         state.activeApplicationDidChange(to: "com.apple.finder")
 
         backend.press(try KeyChord("option+l"))
+        await state.lastActionTask?.value
 
         XCTAssertEqual(appOpener.openedBundleIDs, ["com.linear"])
-        XCTAssertEqual(state.statusMessage, "Shortcut \"open-linear\" executed.")
         XCTAssertNil(state.actionErrorMessage)
     }
 
-    func testHotkeyPressSurfacesOpenAppFailure() throws {
+    func testHotkeyPressSurfacesOpenAppFailure() async throws {
         let configURL = try makeTemporaryConfigURL()
         let store = ConfigFileStore(configURL: configURL)
         try store.save(.sample)
@@ -153,8 +181,8 @@ final class MackeysAppStateTests: XCTestCase {
         state.activeApplicationDidChange(to: "com.apple.finder")
 
         backend.press(try KeyChord("option+l"))
+        await state.lastActionTask?.value
 
-        XCTAssertEqual(state.statusMessage, "Shortcut \"open-linear\" failed.")
         XCTAssertEqual(state.actionErrorMessage, "App with bundle ID \"com.linear\" was not found.")
     }
 
@@ -193,7 +221,7 @@ final class MackeysAppStateTests: XCTestCase {
         }
         wait(for: [expectation], timeout: 1.0)
 
-        XCTAssertEqual(state.shortcuts.map(\.id), ["open-linear"])
+        XCTAssertEqual(state.shortcutRules.map(\.id), ["open-linear"])
         XCTAssertNil(state.configErrorMessage)
     }
 
@@ -212,7 +240,7 @@ final class MackeysAppStateTests: XCTestCase {
         }
         wait(for: [expectation], timeout: 1.0)
 
-        XCTAssertEqual(state.shortcuts.map(\.id), ["open-linear"])
+        XCTAssertEqual(state.shortcutRules.map(\.id), ["open-linear"])
         XCTAssertNotNil(state.configErrorMessage)
     }
 
@@ -230,8 +258,7 @@ final class MackeysAppStateTests: XCTestCase {
         }
         wait(for: [expectation], timeout: 1.0)
 
-        XCTAssertEqual(state.shortcuts.map(\.id), ["open-linear"])
-        XCTAssertEqual(state.statusMessage, "Config loaded.")
+        XCTAssertEqual(state.shortcutRules.map(\.id), ["open-linear"])
     }
 
     func testSaveShortcutAppendsNewShortcut() throws {
@@ -270,7 +297,7 @@ final class MackeysAppStateTests: XCTestCase {
         try store.save(.twoShortcuts)
         let state = MackeysAppState(configStore: store)
 
-        try state.deleteShortcut(id: "open-linear")
+        try state.deleteShortcuts(ids: ["open-linear"])
 
         XCTAssertEqual(state.shortcutRules.map(\.id), ["second"])
         XCTAssertEqual(try store.load().shortcuts.map(\.id), ["second"])
@@ -282,7 +309,7 @@ final class MackeysAppStateTests: XCTestCase {
         try store.save(.sample)
         let state = MackeysAppState(configStore: store)
 
-        try state.setShortcutEnabled(id: "open-linear", isEnabled: false)
+        try state.setShortcutsEnabled(ids: ["open-linear"], isEnabled: false)
 
         XCTAssertFalse(state.shortcutRules[0].enabled)
         XCTAssertFalse(try store.load().shortcuts[0].enabled)
@@ -324,7 +351,7 @@ private final class FakeAppOpener: AppOpening {
     var openedBundleIDs: [String] = []
     var failure: Error?
 
-    func openApplication(bundleID: String) throws {
+    func openApplication(bundleID: String, hideIfFrontmost: Bool) async throws {
         if let failure {
             throw failure
         }

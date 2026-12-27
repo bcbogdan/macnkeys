@@ -44,9 +44,11 @@ public struct HotkeyRegistrationFailure: Equatable, Identifiable, Sendable {
 public final class HotkeyRegistry: ObservableObject {
     @Published public private(set) var registeredKeyChords: Set<KeyChord> = []
     @Published public private(set) var registrationFailures: [HotkeyRegistrationFailure] = []
+    @Published public private(set) var isRecording = false
 
     private let backend: HotkeyBackend
     private var nextHotkeyID: UInt32 = 1
+    private var wantedKeyChords: Set<KeyChord> = []
 
     public var onHotkeyPressed: ((KeyChord) -> Void)?
 
@@ -58,32 +60,58 @@ public final class HotkeyRegistry: ObservableObject {
     }
 
     public func refreshRegistrations(nextKeyChords: Set<KeyChord>) {
-        let diff = HotkeyRegistrationDiff.calculate(current: registeredKeyChords, next: nextKeyChords)
+        wantedKeyChords = nextKeyChords
+        applyRegistrations()
+    }
+
+    /// Releases every hotkey so a key recorder can receive the chords. Refreshes made while
+    /// recording take effect in `endRecording()`.
+    public func beginRecording() {
+        guard !isRecording else {
+            return
+        }
+
+        isRecording = true
+        applyRegistrations()
+    }
+
+    public func endRecording() {
+        guard isRecording else {
+            return
+        }
+
+        isRecording = false
+        applyRegistrations()
+    }
+
+    private func applyRegistrations() {
+        let next = isRecording ? [] : wantedKeyChords
+        let diff = HotkeyRegistrationDiff.calculate(current: registeredKeyChords, next: next)
+        var registered = registeredKeyChords
+        var failures: [HotkeyRegistrationFailure] = []
 
         for keyChord in diff.toUnregister {
             do {
                 try backend.unregister(keyChord)
-                registeredKeyChords.remove(keyChord)
-                registrationFailures.removeAll { $0.keyChord == keyChord }
+                registered.remove(keyChord)
             } catch {
-                recordFailure(for: keyChord, error: error)
+                failures.append(HotkeyRegistrationFailure(keyChord: keyChord, message: error.localizedDescription))
             }
         }
 
-        for keyChord in diff.toRegister {
+        for keyChord in diff.toRegister.sorted(by: { $0.rawValue < $1.rawValue }) {
             do {
                 try backend.register(keyChord, id: nextHotkeyID)
                 nextHotkeyID += 1
-                registeredKeyChords.insert(keyChord)
-                registrationFailures.removeAll { $0.keyChord == keyChord }
+                registered.insert(keyChord)
             } catch {
-                recordFailure(for: keyChord, error: error)
+                failures.append(HotkeyRegistrationFailure(keyChord: keyChord, message: error.localizedDescription))
             }
         }
-    }
 
-    private func recordFailure(for keyChord: KeyChord, error: Error) {
-        registrationFailures.removeAll { $0.keyChord == keyChord }
-        registrationFailures.append(HotkeyRegistrationFailure(keyChord: keyChord, message: error.localizedDescription))
+        registeredKeyChords = registered
+        if registrationFailures != failures {
+            registrationFailures = failures
+        }
     }
 }

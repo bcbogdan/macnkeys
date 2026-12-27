@@ -1,171 +1,181 @@
+import AppKit
 import Combine
 import Foundation
 
 @MainActor
 public final class MackeysAppState: ObservableObject {
-    @Published public private(set) var shortcuts: [ShortcutSummary]
-    @Published public private(set) var statusMessage: String?
+    /// The last valid config. `nil` until one has loaded.
+    @Published public private(set) var loadedConfig: MackeysConfig?
     @Published public private(set) var configErrorMessage: String?
+    @Published public private(set) var configWarnings: [ConfigWarning] = []
+    /// False until a valid config is loaded, and after a failed reload. Every save throws meanwhile.
+    @Published public private(set) var canEditConfig = false
     @Published public private(set) var configPath: String?
+    @Published public private(set) var pause: ShortcutPause?
     @Published public private(set) var activeBundleID: String?
-    @Published public private(set) var hotkeyRegistrationFailures: [HotkeyRegistrationFailure]
+    @Published public private(set) var activeApplicationName = "Unknown App"
+    @Published public private(set) var activeApplicationIcon: NSImage?
+    /// The last active app other than Mackeys, for "Pause in X".
+    @Published public private(set) var lastExternalApplication: ActiveApplicationInfo?
+    @Published public private(set) var isRecordingShortcut = false
+    @Published public private(set) var hotkeyRegistrationFailures: [HotkeyRegistrationFailure] = []
     @Published public private(set) var actionErrorMessage: String?
+    /// Why the last edit made in the UI was not saved.
+    @Published public var editErrorMessage: String?
     @Published public private(set) var isAccessibilityPermissionGranted: Bool
+    @Published public private(set) var activeShortcutCount = 0
 
-    private let configStore: ConfigFileStore?
+    private let configSession: ConfigSession
     private let hotkeyRegistry: HotkeyRegistry?
     private let actionRunner: ActionRunner?
     private let permissionService: PermissionChecking?
     private let configFileWatcher: ConfigFileWatcher?
-    private var lastValidConfig: MackeysConfig
+    private let pauseController: PauseController
     private var cancellables: Set<AnyCancellable> = []
+    private(set) var lastActionTask: Task<Void, Never>?
 
-    public convenience init(shortcuts: [ShortcutSummary] = []) {
-        self.init(
-            configStore: nil,
-            hotkeyRegistry: nil,
-            actionRunner: nil,
-            permissionService: nil,
-            configFileWatcher: nil,
-            initialShortcuts: shortcuts
-        )
-    }
-
-    public convenience init(
-        configStore: ConfigFileStore?,
+    /// Pass `configStoreError` when creating the store failed, so the reason is shown and saving is refused.
+    public init(
+        configStore: ConfigFileStore? = nil,
+        configStoreError: Error? = nil,
         hotkeyRegistry: HotkeyRegistry? = nil,
         actionRunner: ActionRunner? = nil,
         permissionService: PermissionChecking? = nil,
-        configFileWatcher: ConfigFileWatcher? = nil
+        configFileWatcher: ConfigFileWatcher? = nil,
+        pauseController: PauseController? = nil
     ) {
-        self.init(
-            configStore: configStore,
-            hotkeyRegistry: hotkeyRegistry,
-            actionRunner: actionRunner,
-            permissionService: permissionService,
-            configFileWatcher: configFileWatcher,
-            initialShortcuts: []
-        )
-        reloadConfig()
-        startWatchingConfig()
-    }
-
-    private init(
-        configStore: ConfigFileStore?,
-        hotkeyRegistry: HotkeyRegistry?,
-        actionRunner: ActionRunner?,
-        permissionService: PermissionChecking?,
-        configFileWatcher: ConfigFileWatcher?,
-        initialShortcuts: [ShortcutSummary]
-    ) {
-        self.configStore = configStore
+        self.configSession = ConfigSession(store: configStore, storeError: configStoreError)
         self.hotkeyRegistry = hotkeyRegistry
         self.actionRunner = actionRunner
         self.permissionService = permissionService
         self.configFileWatcher = configFileWatcher
+        self.pauseController = pauseController ?? PauseController(store: InMemoryPauseStore())
         self.configPath = configStore?.configURL.path
-        self.activeBundleID = nil
-        self.hotkeyRegistrationFailures = []
-        self.actionErrorMessage = nil
+        self.configErrorMessage = configStoreError?.localizedDescription
         self.isAccessibilityPermissionGranted = permissionService?.isAccessibilityGranted ?? false
-        self.lastValidConfig = .defaultConfig
-        self.shortcuts = initialShortcuts
 
-        hotkeyRegistry?.onHotkeyPressed = { [weak self] keyChord in
-            self?.hotkeyWasPressed(keyChord)
+        observeHotkeys()
+        observePause()
+
+        // Watching first means a change made while loading is still noticed.
+        configFileWatcher?.start { [weak self] in
+            self?.reloadConfig()
         }
-
-        hotkeyRegistry?.$registrationFailures
-            .sink { [weak self] failures in
-                self?.hotkeyRegistrationFailures = failures
-            }
-            .store(in: &cancellables)
-    }
-
-    public var hasShortcuts: Bool {
-        !shortcuts.isEmpty
+        reloadConfig()
     }
 
     public var shortcutRules: [ShortcutRule] {
-        lastValidConfig.shortcuts
+        loadedConfig?.shortcuts ?? []
     }
 
-    public func beginAddingShortcut() {
-        statusMessage = "Shortcut editing will be added in a later phase."
+    public var pausedApps: [String] {
+        loadedConfig?.pausedApps ?? []
     }
 
-    public func clearStatusMessage() {
-        statusMessage = nil
+    public var remaps: [KeyRemap] {
+        loadedConfig?.remaps ?? []
+    }
+
+    public var isShortcutsEnabled: Bool {
+        pause == nil
+    }
+
+    public func clearActionError() {
+        actionErrorMessage = nil
     }
 
     public func reloadConfig() {
-        guard let configStore else {
+        guard configSession.hasStore else {
             return
         }
 
         do {
-            let config = try configStore.load()
-            apply(config)
+            try configSession.load()
+            configDidChange()
             configErrorMessage = nil
-            statusMessage = "Config loaded."
         } catch {
             configErrorMessage = error.localizedDescription
-            statusMessage = "Config could not be loaded."
         }
+
+        canEditConfig = configSession.canSave
     }
 
     public func saveConfig(_ config: MackeysConfig) throws {
-        guard let configStore else {
-            return
+        do {
+            try configSession.save(config)
+        } catch ConfigError.changedOnDisk {
+            reloadConfig()
+            throw ConfigError.changedOnDisk
         }
 
-        try configStore.save(config)
-        apply(config)
         configErrorMessage = nil
-        statusMessage = "Config saved."
+        configDidChange()
     }
 
-    public func saveShortcut(_ shortcut: ShortcutRule, replacingID: String? = nil) throws {
-        var config = lastValidConfig
-
-        if let replacingID, let index = config.shortcuts.firstIndex(where: { $0.id == replacingID }) {
-            config.shortcuts[index] = shortcut
-        } else {
-            config.shortcuts.append(shortcut)
-        }
-
+    /// Applies an edit to the current config and saves it.
+    func updateConfig(_ edit: (inout MackeysConfig) throws -> Void) throws {
+        var config = configSession.config
+        try edit(&config)
         try saveConfig(config)
-    }
-
-    public func deleteShortcut(id: String) throws {
-        var config = lastValidConfig
-        config.shortcuts.removeAll { $0.id == id }
-        try saveConfig(config)
-    }
-
-    public func setShortcutEnabled(id: String, isEnabled: Bool) throws {
-        var config = lastValidConfig
-        guard let index = config.shortcuts.firstIndex(where: { $0.id == id }) else {
-            return
-        }
-
-        config.shortcuts[index].enabled = isEnabled
-        try saveConfig(config)
-    }
-
-    public func presentEditorError(_ error: Error) {
-        actionErrorMessage = error.localizedDescription
-        statusMessage = "Shortcut edit failed."
     }
 
     public func activeApplicationDidChange(to bundleID: String?) {
-        activeBundleID = bundleID
+        activeApplicationDidChange(to: bundleID.map { ActiveApplicationInfo(name: $0, bundleID: $0, icon: nil) })
+    }
+
+    /// Mackeys counts as an ordinary app: global shortcuts work while its window is in front, and
+    /// rules for the app behind it do not.
+    public func activeApplicationDidChange(to info: ActiveApplicationInfo?) {
+        activeBundleID = info?.bundleID
+        activeApplicationName = info?.name ?? "Unknown App"
+        activeApplicationIcon = info?.icon
+        pauseController.resumeIfExpired()
         refreshPermissionState()
         refreshHotkeyRegistrations()
+
+        // Leaving the recorder without closing it must not leave every hotkey off.
+        if info?.isMackeys == false {
+            endRecording()
+        }
+    }
+
+    public func lastExternalApplicationDidChange(to info: ActiveApplicationInfo?) {
+        lastExternalApplication = info
+    }
+
+    public func pauseShortcuts() {
+        pauseController.pauseIndefinitely()
+    }
+
+    public func pauseShortcuts(for duration: TimeInterval) {
+        pauseController.pause(for: duration)
+    }
+
+    public func resumeShortcuts() {
+        pauseController.resume()
+    }
+
+    /// Releases all hotkeys so the key recorder can receive them. Ends by itself when another app
+    /// comes to the front, so watch `isRecordingShortcut` rather than assuming it stays on.
+    public func beginRecording() {
+        hotkeyRegistry?.beginRecording()
+        isRecordingShortcut = true
+    }
+
+    public func endRecording() {
+        guard isRecordingShortcut else {
+            return
+        }
+
+        hotkeyRegistry?.endRecording()
+        isRecordingShortcut = false
     }
 
     public func refreshPermissionState() {
-        isAccessibilityPermissionGranted = permissionService?.isAccessibilityGranted ?? false
+        let isGranted = permissionService?.isAccessibilityGranted ?? false
+        if isGranted != isAccessibilityPermissionGranted {
+            isAccessibilityPermissionGranted = isGranted
+        }
     }
 
     public func requestAccessibilityPermission() {
@@ -173,103 +183,60 @@ public final class MackeysAppState: ObservableObject {
         refreshPermissionState()
     }
 
-    private func apply(_ config: MackeysConfig) {
-        lastValidConfig = config
-        shortcuts = config.shortcuts.map(ShortcutSummary.init(rule:))
+    private func observeHotkeys() {
+        hotkeyRegistry?.onHotkeyPressed = { [weak self] keyChord in
+            self?.hotkeyWasPressed(keyChord)
+        }
+
+        hotkeyRegistry?.$registrationFailures
+            .sink { [weak self] in self?.hotkeyRegistrationFailures = $0 }
+            .store(in: &cancellables)
+    }
+
+    private func observePause() {
+        pauseController.$pause
+            .sink { [weak self] in
+                self?.pause = $0
+                self?.refreshHotkeyRegistrations()
+            }
+            .store(in: &cancellables)
+    }
+
+    private func configDidChange() {
+        let config = configSession.config
+        loadedConfig = config
+        configWarnings = ConfigValidator().warnings(for: config)
         refreshHotkeyRegistrations()
     }
 
     private func refreshHotkeyRegistrations() {
-        guard let hotkeyRegistry else {
-            return
-        }
-
-        let resolver = ShortcutResolver(config: lastValidConfig)
-        hotkeyRegistry.refreshRegistrations(nextKeyChords: resolver.activeKeyChords(for: activeBundleID))
+        let resolver = ShortcutResolver(config: configSession.config)
+        let keyChords = isShortcutsEnabled ? resolver.activeKeyChords(for: activeBundleID) : []
+        activeShortcutCount = keyChords.count
+        hotkeyRegistry?.refreshRegistrations(nextKeyChords: keyChords)
     }
 
     private func hotkeyWasPressed(_ keyChord: KeyChord) {
-        let resolver = ShortcutResolver(config: lastValidConfig)
-        guard let rule = resolver.rule(toExecuteFor: keyChord, activeBundleID: activeBundleID) else {
-            statusMessage = "No active rule for \(keyChord.rawValue)."
+        guard isShortcutsEnabled, !isRecordingShortcut else {
             return
         }
 
+        let resolver = ShortcutResolver(config: configSession.config)
+        guard let rule = resolver.rule(toExecuteFor: keyChord, activeBundleID: activeBundleID) else {
+            return
+        }
+
+        actionErrorMessage = nil
+        lastActionTask = Task { await run(rule) }
+    }
+
+    private func run(_ rule: ShortcutRule) async {
         do {
-            try actionRunner?.run(rule.action)
-            refreshPermissionState()
-            actionErrorMessage = nil
-            statusMessage = "Shortcut \"\(rule.id)\" executed."
+            try await actionRunner?.run(rule.action)
         } catch {
-            refreshPermissionState()
             actionErrorMessage = error.localizedDescription
-            statusMessage = "Shortcut \"\(rule.id)\" failed."
         }
-    }
 
-    private func startWatchingConfig() {
-        configFileWatcher?.start { [weak self] in
-            self?.reloadConfig()
-        }
-    }
-}
-
-public struct ShortcutSummary: Identifiable, Equatable, Sendable {
-    public var id: String
-    public var keys: String
-    public var actionDescription: String
-    public var scopeDescription: String
-    public var isEnabled: Bool
-
-    public init(
-        id: String,
-        keys: String,
-        actionDescription: String,
-        scopeDescription: String,
-        isEnabled: Bool
-    ) {
-        self.id = id
-        self.keys = keys
-        self.actionDescription = actionDescription
-        self.scopeDescription = scopeDescription
-        self.isEnabled = isEnabled
-    }
-
-    public init(rule: ShortcutRule) {
-        self.init(
-            id: rule.id,
-            keys: rule.keys.rawValue,
-            actionDescription: rule.action.summaryDescription,
-            scopeDescription: rule.scope.summaryDescription,
-            isEnabled: rule.enabled
-        )
-    }
-}
-
-private extension ShortcutAction {
-    var summaryDescription: String {
-        switch self {
-        case .openApp(let bundleID):
-            return "Open \(bundleID)"
-        case .window(let action):
-            return "Window: \(action.rawValue)"
-        case .system(let action):
-            return "System: \(action.rawValue)"
-        }
-    }
-}
-
-private extension ShortcutScope {
-    var summaryDescription: String {
-        switch self {
-        case .global(let exceptApps):
-            guard !exceptApps.isEmpty else {
-                return "Global"
-            }
-
-            return "Global except \(exceptApps.joined(separator: ", "))"
-        case .app(let apps):
-            return "Apps: \(apps.joined(separator: ", "))"
-        }
+        refreshPermissionState()
     }
 }

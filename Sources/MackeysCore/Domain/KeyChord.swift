@@ -36,43 +36,27 @@ public enum KeyModifier: String, CaseIterable, Hashable, Sendable {
     case ctrl
     case shift
 
+    /// The order used in config files.
     public static let canonicalOrder: [KeyModifier] = [.cmd, .option, .ctrl, .shift]
-}
+    /// The order Apple uses in menus: ⌃⌥⇧⌘.
+    public static let displayOrder: [KeyModifier] = [.ctrl, .option, .shift, .cmd]
 
-public enum Key: Hashable, Sendable {
-    case character(String)
-    case left
-    case right
-    case up
-    case down
-    case space
-    case `return`
-    case escape
-    case tab
-    case function(Int)
+    init?(name: String) {
+        switch name {
+        case "cmd", "command": self = .cmd
+        case "option", "opt", "alt": self = .option
+        case "ctrl", "control": self = .ctrl
+        case "shift": self = .shift
+        default: return nil
+        }
+    }
 
-    public var rawValue: String {
+    public var displayName: String {
         switch self {
-        case .character(let character):
-            return character
-        case .left:
-            return "left"
-        case .right:
-            return "right"
-        case .up:
-            return "up"
-        case .down:
-            return "down"
-        case .space:
-            return "space"
-        case .return:
-            return "return"
-        case .escape:
-            return "escape"
-        case .tab:
-            return "tab"
-        case .function(let number):
-            return "f\(number)"
+        case .cmd: return "Command"
+        case .option: return "Option"
+        case .ctrl: return "Control"
+        case .shift: return "Shift"
         }
     }
 }
@@ -122,7 +106,7 @@ public enum KeyChordParser {
         var baseKey: Key?
 
         for (index, token) in tokens.enumerated() {
-            if let modifier = modifier(for: token) {
+            if let modifier = KeyModifier(name: token) {
                 guard baseKey == nil else {
                     throw KeyChordParseError.repeatedKey
                 }
@@ -134,7 +118,7 @@ public enum KeyChordParser {
                 continue
             }
 
-            guard let parsedKey = key(for: token) else {
+            guard let parsedKey = Key(token: token) else {
                 if baseKey == nil && index < tokens.index(before: tokens.endIndex) {
                     throw KeyChordParseError.unknownModifier(token)
                 }
@@ -155,51 +139,4 @@ public enum KeyChordParser {
 
         return KeyChord(key: baseKey, modifiers: modifiers)
     }
-
-    private static func modifier(for token: String) -> KeyModifier? {
-        switch token {
-        case "cmd", "command":
-            return .cmd
-        case "option", "alt":
-            return .option
-        case "ctrl", "control":
-            return .ctrl
-        case "shift":
-            return .shift
-        default:
-            return nil
-        }
-    }
-
-    private static func key(for token: String) -> Key? {
-        switch token {
-        case "left":
-            return .left
-        case "right":
-            return .right
-        case "up":
-            return .up
-        case "down":
-            return .down
-        case "space":
-            return .space
-        case "return", "enter":
-            return .return
-        case "escape", "esc":
-            return .escape
-        case "tab":
-            return .tab
-        default:
-            if token.count == 1, let scalar = token.unicodeScalars.first, CharacterSet.alphanumerics.contains(scalar) {
-                return .character(token)
-            }
-
-            if token.first == "f", let number = Int(token.dropFirst()), (1...12).contains(number) {
-                return .function(number)
-            }
-
-            return nil
-        }
-    }
-
 }

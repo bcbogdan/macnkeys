@@ -27,6 +27,24 @@ public struct ConfigValidator: Sendable {
             try validate(scope: shortcut.scope, shortcutID: shortcut.id)
             try validate(action: shortcut.action, shortcutID: shortcut.id)
         }
+
+        // The list and every edit find a remap by its ID, so with duplicates an edit could hit the wrong one.
+        var seenRemapIDs = Set<String>()
+        for remap in config.remaps where !seenRemapIDs.insert(remap.id).inserted {
+            throw ConfigError.duplicateRemapID(remap.id)
+        }
+    }
+
+    /// Problems worth showing that do not stop the config from loading.
+    public func warnings(for config: MackeysConfig) -> [ConfigWarning] {
+        config.shortcuts.compactMap { shortcut in
+            do {
+                try KeyChordPolicy.validateForEditing(shortcut.keys)
+                return nil
+            } catch {
+                return ConfigWarning(shortcutID: shortcut.id, message: error.localizedDescription)
+            }
+        }
     }
 
     private func validate(scope: ShortcutScope, shortcutID: String) throws {
@@ -42,41 +60,27 @@ public struct ConfigValidator: Sendable {
 
     private func validate(action: ShortcutAction, shortcutID: String) throws {
         switch action {
-        case .openApp(let bundleID):
+        case .openApp(let bundleID, _):
             guard !bundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw ConfigError.invalidAction(shortcutID)
             }
-        case .window, .system:
+        case .openURL(let string, _):
+            guard URLActionParser.url(from: string) != nil else {
+                throw ConfigError.invalidURL(shortcutID)
+            }
+        case .window, .spotify, .system:
             return
         }
     }
 }
 
-public enum ConfigError: LocalizedError, Equatable, Sendable {
-    case invalidJSON(String)
-    case unsupportedVersion(Int)
-    case emptyShortcutID
-    case duplicateShortcutID(String)
-    case invalidKeybinding(String)
-    case emptyAppScope(String)
-    case invalidAction(String)
+public struct ConfigWarning: Equatable, Identifiable, Sendable {
+    public var id: String { shortcutID }
+    public var shortcutID: String
+    public var message: String
 
-    public var errorDescription: String? {
-        switch self {
-        case .invalidJSON(let details):
-            return "Config JSON is invalid: \(details)"
-        case .unsupportedVersion(let version):
-            return "Config version \(version) is not supported."
-        case .emptyShortcutID:
-            return "Shortcut IDs cannot be empty."
-        case .duplicateShortcutID(let id):
-            return "Shortcut ID \"\(id)\" is used more than once."
-        case .invalidKeybinding(let id):
-            return "Shortcut \"\(id)\" has an invalid keybinding."
-        case .emptyAppScope(let id):
-            return "Shortcut \"\(id)\" has app scope but no apps."
-        case .invalidAction(let id):
-            return "Shortcut \"\(id)\" has an invalid action."
-        }
+    public init(shortcutID: String, message: String) {
+        self.shortcutID = shortcutID
+        self.message = message
     }
 }
