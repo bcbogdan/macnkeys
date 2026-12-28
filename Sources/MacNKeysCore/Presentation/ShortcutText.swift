@@ -23,21 +23,29 @@ public struct ShortcutText {
         }
     }
 
-    /// What kind of action it is, and where it works unless that is everywhere.
-    public func detail(for rule: ShortcutRule) -> String {
-        let kind = Self.kind(of: rule.action)
-        return rule.scope == .global(exceptApps: []) ? kind : "\(kind) · \(scope(rule.scope))"
+    /// Leaves out what an icon next to it already says.
+    public func name(for action: ShortcutAction) -> String {
+        switch action {
+        case .openApp(let bundleID, _):
+            return appName(bundleID)
+        case .window(let action):
+            return action.displayName
+        case .openURL(let url, _):
+            return Self.raycastCommand(in: url) ?? title(for: action)
+        case .spotify, .system:
+            return title(for: action)
+        }
     }
 
-    private static func kind(of action: ShortcutAction) -> String {
-        switch action {
-        case .openApp(_, hideIfFrontmost: true): return "Launch application, hide if in front"
-        case .openApp: return "Launch application"
-        case .window: return "Window action"
-        case .spotify: return "Spotify control"
-        case .openURL(let url, _): return isRaycast(URLActionParser.url(from: url)) ? "Raycast command" : "Open link"
-        case .system: return "Screenshot"
+    /// `nil` for a shortcut that works everywhere and has no options set.
+    public func note(for rule: ShortcutRule) -> String? {
+        var notes = rule.scope == .global(exceptApps: []) ? [] : [scope(rule.scope)]
+        switch rule.action {
+        case .openApp(_, hideIfFrontmost: true): notes.append("Hides if in front")
+        case .openURL(_, activates: false): notes.append("In background")
+        default: break
         }
+        return notes.isEmpty ? nil : notes.joined(separator: " · ")
     }
 
     private static func title(for action: WindowAction) -> String {
@@ -66,20 +74,23 @@ public struct ShortcutText {
 
     /// raycast://extensions/raycast/clipboard-history/clipboard-history reads as "Raycast: Clipboard History".
     private static func title(forURL string: String) -> String {
-        guard let url = URLActionParser.url(from: string) else {
+        if let command = raycastCommand(in: string) {
+            return "Raycast: \(command)"
+        }
+
+        guard let url = URLActionParser.url(from: string), ["http", "https"].contains(url.scheme?.lowercased()) else {
             return "Open \(string)"
         }
 
-        guard isRaycast(url) else {
-            let shown = ["http", "https"].contains(url.scheme?.lowercased()) ? (url.host ?? "") + url.path : string
-            return "Open \(shown)"
+        return "Open \((url.host ?? "") + url.path)"
+    }
+
+    private static func raycastCommand(in string: String) -> String? {
+        guard let url = URLActionParser.url(from: string), url.scheme?.lowercased().hasPrefix("raycast") == true else {
+            return nil
         }
 
         let command = url.pathComponents.last { $0 != "/" } ?? url.host ?? ""
-        return "Raycast: \(command.split(separator: "-").map(\.localizedCapitalized).joined(separator: " "))"
-    }
-
-    private static func isRaycast(_ url: URL?) -> Bool {
-        url?.scheme?.lowercased().hasPrefix("raycast") == true
+        return command.split(separator: "-").map(\.localizedCapitalized).joined(separator: " ")
     }
 }

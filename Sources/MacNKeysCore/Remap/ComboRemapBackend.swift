@@ -17,7 +17,7 @@ public enum ComboRemapError: LocalizedError, Equatable, Sendable {
     case tapCreationFailed
 
     public var errorDescription: String? {
-        "macOS did not allow MacNKeys to watch for key combos. Check the Accessibility permission."
+        "macOS did not allow Mac n Keys to watch for key combos. Check the Accessibility permission."
     }
 }
 

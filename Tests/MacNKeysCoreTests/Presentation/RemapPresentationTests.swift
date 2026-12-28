@@ -16,11 +16,12 @@ final class RemapPresentationTests: XCTestCase {
         )
 
         XCTAssertEqual(rows.map(\.fromParts), [["Caps Lock"], ["⌘", "Escape"], ["F7"], ["Caps Lock"]])
+        XCTAssertNil(rows[0].detail)
         XCTAssertEqual(rows[1].spoken, "Command Escape to Left Control")
-        XCTAssertEqual(rows[1].detail, "All keyboards · while held")
+        XCTAssertEqual(rows[1].detail, "While held")
         XCTAssertEqual(RemapText.sentence(media), "F7 (as media key) → Previous Track")
         XCTAssertEqual(rows[1].problems.map(\.message), ["Needs the Accessibility permission."])
-        XCTAssertEqual(rows[2].detail, "Logitech · as media key")
+        XCTAssertEqual(rows[2].detail, "Logitech · As media key")
         XCTAssertEqual(rows[3].problems.map(\.message), ["This key is already remapped to Escape on the same keyboard."])
         XCTAssertFalse(rows.flatMap(\.problems).contains { $0.message.contains("-id") })
     }

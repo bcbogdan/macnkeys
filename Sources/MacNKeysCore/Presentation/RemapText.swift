@@ -23,7 +23,7 @@ public enum RemapText {
         case .duplicateID:
             return "Another remap has the same ID in the config file, so this one is ignored."
         case .unknownKey(let name):
-            return "“\(name)” is not a key MacNKeys knows."
+            return "“\(name)” is not a key Mac n Keys knows."
         case .mapsToItself:
             return "This leaves the key unchanged. That is only useful to undo a remap for all keyboards on one keyboard."
         case .duplicateSource(let otherID):

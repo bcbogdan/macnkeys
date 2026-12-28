@@ -24,7 +24,7 @@ struct PausedAppsPage: View {
             .buttonStyle(.theme(.primary))
             .disabled(!appState.canEditConfig)
         } content: {
-            VStack(spacing: 18) {
+            VStack(spacing: Theme.Space.m) {
                 if model.isAddingPausedApps {
                     Panel(title: "Pause shortcuts in") {
                         AppPicker(
@@ -43,13 +43,16 @@ struct PausedAppsPage: View {
 
     @ViewBuilder private var list: some View {
         if !appState.pausedApps.isEmpty {
-            VStack(spacing: 8) {
+            ListSurface {
                 ForEach(appState.pausedApps, id: \.self, content: row)
             }
+            .motion(Theme.Motion.standard, value: appState.pausedApps)
         } else if appState.loadedConfig != nil {
-            EmptyList(message: "No paused apps. Add apps that need their own shortcuts, such as games or remote desktops. You can also pause the current app from the menu bar.") {
-                EmptyView()
-            }
+            EmptyList(
+                title: "No paused apps",
+                message: "Add apps that need their own shortcuts, such as games or remote desktops. You can also pause the current app from the menu bar.",
+                picture: .appIcon
+            ) { EmptyView() }
         }
     }
 
@@ -57,6 +60,7 @@ struct PausedAppsPage: View {
         PausedAppRow(
             name: apps.name(for: bundleID),
             icon: apps.icon(for: bundleID),
+            isFirst: bundleID == appState.pausedApps.first,
             isSelected: model.pausedAppSelection.ids.contains(bundleID),
             canEdit: appState.canEditConfig,
             onClick: { [model] modifiers in
@@ -77,21 +81,21 @@ struct PausedAppsPage: View {
 private struct PausedAppRow: View {
     let name: String
     let icon: NSImage
+    let isFirst: Bool
     let isSelected: Bool
     let canEdit: Bool
     let onClick: (NSEvent.ModifierFlags) -> Void
     let onResume: () -> Void
 
     var body: some View {
-        ListRow(isSelected: isSelected, onClick: onClick) {
-            Image(nsImage: icon).resizable().frame(width: 30, height: 30).accessibilityHidden(true)
-            RowText(title: name, detail: "Shortcuts are off in this app") {
-                Image(systemName: "pause.circle").font(.system(size: 11)).accessibilityHidden(true)
-            }
-        } actions: {
-            Button("Resume shortcuts", action: onResume)
-                .buttonStyle(.theme(.secondary, small: true))
+        ListRow(isFirst: isFirst, isSelected: isSelected, onClick: onClick) {
+            ShortcutIcon(source: .app(icon))
+            RowTitle(title: name)
+        } accessory: {
+            Button("Resume", action: onResume)
+                .buttonStyle(.theme(.ghost, small: true))
                 .disabled(!canEdit)
+                .help("Turn shortcuts back on in this app")
                 .accessibilityLabel("Resume shortcuts in \(name)")
         }
     }

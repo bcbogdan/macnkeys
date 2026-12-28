@@ -17,6 +17,7 @@ struct RemapsPage: View {
             title: "Key remaps",
             subtitle: "Change what a key does, on every keyboard or just one.",
             editorID: model.remapEditor?.id,
+            editedRow: model.remapEditor?.original?.id,
             cursor: model.remapSelection.cursor
         ) {
             Button { model.newRemap() } label: {
@@ -25,39 +26,33 @@ struct RemapsPage: View {
             .buttonStyle(.theme(.primary))
             .disabled(!appState.canEditConfig)
         } content: {
-            VStack(spacing: 18) {
-                if let editor = model.remapEditor {
-                    RemapEditorView(editor: editor, model: model).id(editor.id)
-                } else if let remapImport = model.remapImport {
+            VStack(spacing: Theme.Space.m) {
+                if let remapImport = model.remapImport {
                     RemapImportView(remapImport: remapImport, model: model)
                 }
                 notices
                 controls
                 list
-                KeyboardList(rows: keyboards) { model.page = .settings }
+                KeyboardList(rows: keyboards) { model.page = .settings }.padding(.top, Theme.Space.m)
             }
+            .motion(Theme.Motion.standard, value: model.remapEditor?.id)
         }
     }
 
     private var controls: some View {
-        HStack(spacing: 8) {
-            Toggle("Remap keys", isOn: isEnabled).toggleStyle(SwitchStyle())
-            Text("Remap keys")
-                .font(.system(size: 13.5, weight: .semibold))
-                .foregroundColor(Theme.text)
-                .accessibilityHidden(true)
-            Spacer(minLength: 0)
+        HStack(spacing: Theme.Space.s) {
             Group {
                 Button("Swap two keys…") { model.newRemap(isSwap: true) }
                 Button("Import from Karabiner…", action: model.beginRemapImport)
             }
             .buttonStyle(.theme(.ghost, small: true))
             .disabled(!appState.canEditConfig)
+            Spacer(minLength: 0)
+            Text("Remap keys").font(Typography.label).foregroundColor(Theme.text).accessibilityHidden(true)
+            Toggle("Remap keys", isOn: isEnabled).toggleStyle(SwitchStyle())
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 8)
-        .frame(height: 44)
-        .card(radius: Theme.controlRadius)
+        .padding(.leading, 6)
+        .padding(.trailing, 14)
     }
 
     @ViewBuilder private var notices: some View {
@@ -73,7 +68,7 @@ struct RemapsPage: View {
             Notice(
                 kind: .warning,
                 title: "Karabiner-Elements is running",
-                message: "MacNKeys is not remapping keys, because both together would remap them twice. Quit Karabiner-Elements from its menu bar icon or settings, then try again."
+                message: "Mac n Keys is not remapping keys, because both together would remap them twice. Quit Karabiner-Elements from its menu bar icon or settings, then try again."
             ) {
                 Button("Try again") { controller.refresh() }
             }
@@ -100,23 +95,42 @@ struct RemapsPage: View {
             comboState: controller.comboState
         )
 
-        if !rows.isEmpty {
-            VStack(spacing: 8) {
+        if !rows.isEmpty || model.remapEditor != nil {
+            ListSurface {
+                if let editor = model.remapEditor, !rows.contains(where: { $0.id == editor.original?.id }) {
+                    RemapEditorView(editor: editor, model: model, isBelowRow: false).id(editor.id)
+                }
                 ForEach(rows) { row in
-                    self.row(row)
+                    VStack(spacing: 0) {
+                        self.row(row, isFirst: row.id == rows.first?.id)
+                        if let editor = model.remapEditor, editor.original?.id == row.id {
+                            RemapEditorView(editor: editor, model: model, isBelowRow: true).id(editor.id)
+                        }
+                    }
                 }
             }
+            .motion(Theme.Motion.standard, value: rows.map(\.id))
         } else if appState.loadedConfig != nil {
-            EmptyList(message: "No key remaps yet. For example, turn Caps Lock into Escape, or swap Fn and Control on one keyboard.") {
-                EmptyView()
-            }
+            EmptyList(
+                title: "No key remaps yet",
+                message: "For example, turn Caps Lock into Escape, or swap Fn and Control on one keyboard.",
+                picture: .keys(["Caps Lock", "Escape"])
+            ) { EmptyView() }
         }
     }
 
-    private func row(_ row: RemapRow) -> some View {
+    private var isRemapping: Bool {
+        controller.isEnabled && !controller.isKarabinerRunning
+    }
+
+    private func row(_ row: RemapRow, isFirst: Bool) -> some View {
         RemapRowView(
             row: row,
-            isSelected: model.remapSelection.ids.contains(row.id) || model.remapEditor?.original?.id == row.id,
+            isFirst: isFirst,
+            isSelected: model.remapSelection.ids.contains(row.id),
+            isOnlySelection: model.remapSelection.ids == [row.id],
+            isEdited: model.remapEditor?.original?.id == row.id,
+            isActive: row.remap.enabled && isRemapping,
             canEdit: appState.canEditConfig,
             onClick: { [model] modifiers in
                 model.remapSelection.click(row.id, modifiers: modifiers, in: model.appState.remaps.map(\.id))
@@ -137,14 +151,13 @@ struct RemapsPage: View {
             }
             .disabled(!appState.canEditConfig)
         }
-        .id(row.id)
     }
 
     private var keyboards: [KeyboardStatusRow] {
         KeyboardStatusRow.rows(
             deviceStates: controller.deviceStates,
             remaps: appState.remaps,
-            isRemapping: controller.isEnabled && !controller.isKarabinerRunning
+            isRemapping: isRemapping
         )
     }
 
@@ -158,7 +171,12 @@ struct RemapsPage: View {
 
 struct RemapRowView: View {
     let row: RemapRow
+    let isFirst: Bool
     let isSelected: Bool
+    let isOnlySelection: Bool
+    let isEdited: Bool
+    /// False also while nothing is being remapped.
+    let isActive: Bool
     let canEdit: Bool
     let onClick: (NSEvent.ModifierFlags) -> Void
     let onEdit: () -> Void
@@ -166,30 +184,34 @@ struct RemapRowView: View {
     let onToggle: (Bool) -> Void
 
     var body: some View {
-        ListRow(isSelected: isSelected, isDimmed: !row.remap.enabled, onClick: onClick, onDoubleClick: onEdit) {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 8) {
-                    Keycaps(parts: row.fromParts)
-                    Image(systemName: "arrow.right").font(.system(size: 11, weight: .bold)).foregroundColor(Theme.textDim)
-                    Keycap(label: row.to)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(row.spoken)
-                RowDetail(detail: row.detail, isDimmed: !row.remap.enabled) {
-                    Image(systemName: "keyboard").font(.system(size: 11)).accessibilityHidden(true)
-                }
-                ForEach(row.problems, id: \.message) { problem in
-                    ProblemText(message: problem.message, isError: problem.isError)
-                }
+        ListRow(
+            isFirst: isFirst,
+            isSelected: isSelected,
+            isOnlySelection: isOnlySelection,
+            isOpen: isEdited,
+            actions: canEdit ? .init(name: row.spoken, onEdit: onEdit, onDelete: onDelete) : nil,
+            problems: row.problems.map { RowProblem(message: $0.message, isError: $0.isError) },
+            textInset: 0,
+            onClick: onClick,
+            onDoubleClick: onEdit
+        ) {
+            HStack(spacing: Theme.Space.m) {
+                Keycaps(parts: row.fromParts, look: look).frame(minWidth: 124, alignment: .leading)
+                Image(systemName: "arrow.right").font(.system(size: 10, weight: .semibold)).foregroundColor(Theme.textDim)
+                Keycap(label: row.to, look: look)
             }
-        } actions: {
-            Group {
-                RowActions(
-                    name: row.spoken, isOn: row.remap.enabled, onEdit: onEdit, onDelete: onDelete, onToggle: onToggle
-                )
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(row.spoken)
+        } accessory: {
+            if let detail = row.detail {
+                Text(detail).font(Typography.caption).foregroundColor(Theme.textDim).lineLimit(1).help(detail)
             }
-            .disabled(!canEdit)
+            RowSwitch(name: row.spoken, isOn: row.remap.enabled, onToggle: onToggle).disabled(!canEdit)
         }
+    }
+
+    private var look: Keycap.Look {
+        isActive ? .normal : .dimmed
     }
 }
 
@@ -199,21 +221,27 @@ private struct KeyboardList: View {
 
     var body: some View {
         if !rows.isEmpty {
-            Panel(title: "Keyboards") {
+            ListSection(title: "Keyboards") {
+                if rows.contains(where: \.status.needsPermission) {
+                    Button("Allow Input Monitoring…", action: showPermissions)
+                        .buttonStyle(.theme(.secondary, small: true))
+                }
+            } content: {
                 ForEach(rows) { row in
-                    HStack(spacing: 8) {
-                        Text(row.name).foregroundColor(Theme.text).lineLimit(1)
+                    if row.id != rows.first?.id {
+                        Hairline().padding(.leading, 14)
+                    }
+                    HStack(spacing: Theme.Space.s) {
+                        Text(row.name).font(Typography.body).foregroundColor(Theme.text).lineLimit(1)
                         Spacer(minLength: 0)
-                        if case .needsInputMonitoring = row.status {
-                            Button("Permissions…", action: showPermissions).buttonStyle(.theme(.secondary, small: true))
-                        }
                         if row.status.isProblem {
                             ProblemText(message: row.status.label)
                         } else {
-                            Text(row.status.label).foregroundColor(Theme.textDim)
+                            HelpText(row.status.label)
                         }
                     }
-                    .font(.system(size: 13))
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 36)
                     .accessibilityElement(children: .contain)
                 }
             }
@@ -222,10 +250,19 @@ private struct KeyboardList: View {
 }
 
 private extension KeyboardStatusRow.Status {
-    var isProblem: Bool {
-        switch self {
-        case .needsInputMonitoring, .failed: return true
-        case .off, .noRemaps, .active, .notConnected: return false
+    var needsPermission: Bool {
+        if case .needsInputMonitoring = self {
+            return true
         }
+
+        return false
+    }
+
+    var isProblem: Bool {
+        if case .failed = self {
+            return true
+        }
+
+        return needsPermission
     }
 }

@@ -83,6 +83,22 @@ final class WindowHarness {
         settle()
     }
 
+    func accessibilityLabels() -> [String] {
+        // What VoiceOver sets. SwiftUI only builds its accessibility tree when something asks for it.
+        let attribute = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        NSApp.accessibilitySetValue(true, forAttribute: attribute)
+        defer { NSApp.accessibilitySetValue(false, forAttribute: attribute) }
+        settle()
+
+        func collect(_ element: Any) -> [String] {
+            let element = element as AnyObject
+            let label = element.accessibilityLabel?() ?? nil
+            let children = element.accessibilityChildren?() ?? nil
+            return [label].compactMap { $0 } + (children ?? []).flatMap(collect)
+        }
+        return window.contentView.map(collect) ?? []
+    }
+
     func focusSearch() throws -> QueryTextField {
         let field = try XCTUnwrap(window.contentView?.firstDescendant(QueryTextField.self))
         window.makeFirstResponder(field)

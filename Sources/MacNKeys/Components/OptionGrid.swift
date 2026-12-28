@@ -4,45 +4,77 @@ import SwiftUI
 struct OptionGrid<Value: Hashable, Glyph: View>: View {
     let options: [Value]
     let columns: Int
+    var showsTitles = true
     @Binding var selection: Value
+    /// The option under the pointer.
+    var hovered: Binding<Value?> = .constant(nil)
     let title: (Value) -> String
-    @ViewBuilder var glyph: (Value, Bool) -> Glyph
+    @ViewBuilder var glyph: (Value) -> Glyph
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns), spacing: 6) {
             ForEach(options, id: \.self) { option in
-                tile(option, isSelected: option == selection)
+                OptionTile(
+                    title: title(option), showsTitle: showsTitles, isSelected: option == selection,
+                    onSelect: { selection = option },
+                    onHover: { isInside in
+                        if isInside {
+                            hovered.wrappedValue = option
+                        } else if hovered.wrappedValue == option {
+                            hovered.wrappedValue = nil
+                        }
+                    }
+                ) { glyph(option) }
             }
         }
     }
+}
 
-    private func tile(_ option: Value, isSelected: Bool) -> some View {
-        Button {
-            selection = option
-        } label: {
-            VStack(spacing: 6) {
-                glyph(option, isSelected)
-                    .foregroundColor(isSelected ? Theme.accent : Theme.textDim)
-                    .frame(height: 26)
-                Text(title(option))
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(isSelected ? Theme.accent : Theme.textDim)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+private struct OptionTile<Glyph: View>: View {
+    let title: String
+    let showsTitle: Bool
+    let isSelected: Bool
+    let onSelect: () -> Void
+    let onHover: (Bool) -> Void
+    @ViewBuilder var glyph: Glyph
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: onSelect) {
+            HStack(spacing: Theme.Space.s) {
+                glyph.foregroundColor(isSelected ? Theme.accentText : Theme.textDim).frame(minWidth: 18)
+                if showsTitle {
+                    Text(title)
+                        .font(Typography.label)
+                        .foregroundColor(isSelected ? Theme.accentText : Theme.text)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    Spacer(minLength: 0)
+                }
             }
-            .padding(.top, 10)
-            .padding(.bottom, 8)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, showsTitle ? 10 : 0)
             .frame(maxWidth: .infinity)
-            .card(
-                isSelected ? Theme.accentTint : Theme.raised,
-                border: isSelected ? Theme.accentDim : Theme.border,
-                radius: Theme.controlRadius
-            )
+            .frame(height: 38)
+            .tone(background)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(title(option))
+        .onHover {
+            isHovered = $0
+            onHover($0)
+        }
+        .motion(Theme.Motion.quick, value: isHovered)
+        .motion(Theme.Motion.quick, value: isSelected)
+        .help(title)
+        .accessibilityLabel(title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var background: Color {
+        if isSelected {
+            return Theme.accentTint
+        }
+        return isHovered ? Theme.raisedHover : Theme.raised
     }
 }

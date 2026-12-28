@@ -1,4 +1,4 @@
-# MacNKeys
+# Mac n Keys
 
 A macOS 13+ menu bar app that binds global or per-app keyboard shortcuts to actions: open an app or URL, arrange windows, control Spotify, take screenshots. It also remaps keys, such as Caps Lock to Escape.
 
@@ -9,7 +9,7 @@ Needs Xcode or its command line tools.
 ```sh
 Scripts/install-app          # build, sign, copy to /Applications
 Scripts/install-app --user   # ~/Applications instead
-Scripts/install-app --quit   # quit a running MacNKeys or Mackeys first
+Scripts/install-app --quit   # quit a running Mac n Keys or Mackeys first
 ```
 
 Neither script launches the app. `Scripts/build-app` only builds `dist/MacNKeys.app`.
@@ -18,7 +18,7 @@ macOS ties permissions to the bundle ID and signature. The build signs with your
 
 ### Upgrading from Mackeys
 
-MacNKeys is the new name of Mackeys. macOS treats it as a different app.
+Mac n Keys is the new name of Mackeys. macOS treats it as a different app.
 
 ```sh
 Scripts/install-app --quit                # quits Mackeys, keeps Mackeys.app
@@ -26,9 +26,9 @@ Scripts/install-app --quit --remove-old   # also deletes Mackeys.app
 ```
 
 - **Permissions have to be granted again**, because the bundle ID changed. You can remove the Mackeys entries.
-- Turn off Mackeys in System Settings > General > Login Items, and turn on Open MacNKeys at login in Settings.
+- Turn off Mackeys in System Settings > General > Login Items, and turn on Open Mac n Keys at login in Settings.
 - On first launch, `~/.config/mackeys/config.json` is copied to `~/.config/macnkeys/config.json`. The old file is never changed. If it, or its folder, is a symlink, the new one links to the same file, so both apps share it.
-- Do not run both: they would react to the same shortcuts. MacNKeys asks you to quit Mackeys before it starts.
+- Do not run both: they would react to the same shortcuts. Mac n Keys asks you to quit Mackeys before it starts.
 
 ## Permissions
 
@@ -41,7 +41,7 @@ Grant these in System Settings > Privacy & Security. Plain shortcuts need none o
 | Screen Recording | Area, window and screen screenshots |
 | Automation > Spotify | Spotify actions; macOS asks on first use |
 
-If a permission is on but has no effect, usually after the signature changed, remove MacNKeys from that list and add it again.
+If a permission is on but has no effect, usually after the signature changed, remove Mac n Keys from that list and add it again.
 
 ## Config
 
@@ -122,30 +122,30 @@ Two tools handling the same key conflict, so move over one tool at a time:
 
 **Raycast**
 
-1. Recreate the shortcuts in MacNKeys. For a Raycast command, use a Link shortcut with its deeplink.
+1. Recreate the shortcuts in Mac n Keys. For a Raycast command, use a Link shortcut with its deeplink.
 2. Remove the matching hotkeys in Raycast.
 
 **Karabiner-Elements**
 
-1. In MacNKeys, open Key remaps and choose Import from Karabiner. It shows what it will add, and does not change Karabiner's settings.
+1. In Mac n Keys, open Key remaps and choose Import from Karabiner. It shows what it will add, and does not change Karabiner's settings.
 2. Allow Accessibility for combos and Input Monitoring for character keys, in Settings.
-3. Quit Karabiner-Elements from its menu bar icon or settings. MacNKeys applies no remaps while Karabiner is running.
-4. Open the MacNKeys menu, which makes it check again. The keyboards listed under Key remaps should show active remaps.
+3. Quit Karabiner-Elements from its menu bar icon or settings. Mac n Keys applies no remaps while Karabiner is running.
+4. Open the Mac n Keys menu, which makes it check again. The keyboards listed under Key remaps should show active remaps.
 5. Turn off Karabiner's login items, or it takes over again at the next login.
 
-Uninstall the old tool once everything works. To go back, quit MacNKeys and turn the old tool on again.
+Uninstall the old tool once everything works. To go back, quit Mac n Keys and turn the old tool on again.
 
 ### If a remap goes wrong
 
-Choose Disable Key Remaps in the MacNKeys menu. It works with the mouse alone and stays off after a restart.
+Choose Disable Key Remaps in the Mac n Keys menu. It works with the mouse alone and stays off after a restart.
 
-Remaps use the same macOS key mappings as `hidutil`. MacNKeys undoes them when it quits, but they can outlive a crash or force quit until it is opened again. If keys stay remapped, quit MacNKeys and run:
+Remaps use the same macOS key mappings as `hidutil`. Mac n Keys undoes them when it quits, but they can outlive a crash or force quit until it is opened again. If keys stay remapped, quit Mac n Keys and run:
 
 ```sh
 hidutil property --set '{"UserKeyMapping":[]}'
 ```
 
-This clears all key mappings from every tool, not only MacNKeys. Restarting the Mac clears them too, until a tool sets them again.
+This clears all key mappings from every tool, not only Mac n Keys. Restarting the Mac clears them too, until a tool sets them again.
 
 ## Development
 
@@ -153,7 +153,9 @@ This clears all key mappings from every tool, not only MacNKeys. Restarting the 
 swift build
 swift test
 Scripts/build-app                                # uses .build/packaging, separate from the builds above
-Scripts/generate-icon Packaging/AppIcon.icns     # after editing the icon drawing
+Scripts/generate-icon Packaging/AppIcon.icns     # after replacing Packaging/Brand/AppIcon.png
 ```
+
+Titles use [Fredoka](https://github.com/hafontia/Fredoka-One) from `Packaging/Fonts`, under the SIL Open Font License. Only the packaged app has it: tests and `swift run` fall back to the rounded system font.
 
 Test anything that needs permissions with the packaged app. Under `swift run`, macOS may assign them to your terminal instead.

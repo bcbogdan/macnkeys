@@ -3,32 +3,41 @@ import XCTest
 @testable import MacNKeys
 
 final class ThemeContrastTests: XCTestCase {
-    func testTextIsReadable() {
-        let pairs: [(String, Color, Color)] = [
-            ("text on panel", Theme.text, Theme.panel),
-            ("secondary text on background", Theme.textDim, Theme.background),
-            ("secondary text on panel", Theme.textDim, Theme.panel),
-            ("secondary text on raised", Theme.textDim, Theme.raised),
-            ("text on selected tab", Theme.text, Theme.keycapTop),
-            ("primary button", Theme.onAccent, Theme.accent),
-            ("warning on panel", Theme.accent, Theme.panel),
-            ("selected tile", Theme.accent, Theme.accentTint),
-            ("error on panel", Theme.danger, Theme.panel),
-            ("error on raised", Theme.danger, Theme.raised)
-        ]
-        for (name, foreground, background) in pairs {
-            XCTAssertGreaterThanOrEqual(contrast(foreground, background), 4.5, name)
+    func testTextIsReadableInBothAppearances() throws {
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            try XCTUnwrap(NSAppearance(named: name)).performAsCurrentDrawingAppearance { checkText(in: name.rawValue) }
         }
     }
 
-    func testDimmedRowsAreReadable() {
-        let panel = blend(Theme.panel, over: Theme.background, 0.55)
-        XCTAssertGreaterThanOrEqual(contrast(blend(Theme.text, over: panel, 0.55), panel), 4.5)
-    }
+    private func checkText(in appearance: String) {
+        let surfaces: [(String, Color)] = [
+            ("background", Theme.background), ("surface", Theme.surface), ("open surface", Theme.surfaceOpen),
+            ("selection", Theme.selection), ("well", Theme.well), ("raised", Theme.raised),
+            ("track", Theme.bar), ("warning", Theme.warningTint), ("error", Theme.dangerTint), ("segment", Theme.segment)
+        ]
+        for (name, surface) in surfaces {
+            XCTAssertGreaterThanOrEqual(contrast(Theme.text, surface), 4.5, "\(appearance): text on \(name)")
+            XCTAssertGreaterThanOrEqual(contrast(Theme.textDim, surface), 4.5, "\(appearance): secondary text on \(name)")
+        }
 
-    private func blend(_ color: Color, over background: Color, _ opacity: Double) -> Color {
-        let mixed = zip(components(color), components(background)).map { $0 * opacity + $1 * (1 - opacity) }
-        return Color(.sRGB, red: mixed[0], green: mixed[1], blue: mixed[2])
+        let pairs: [(String, Color, Color)] = [
+            ("primary button", Theme.onAccent, Theme.accent),
+            ("selected tile", Theme.accentText, Theme.accentTint),
+            ("keycap", Theme.Key.legend, Theme.Key.face[1]),
+            ("large keycap", Theme.Key.brandLegend, Theme.Key.face[1]),
+            ("pressed keycap", Theme.Key.legend, Theme.Key.pressedFace[1]),
+            ("off keycap", Theme.textDim, Theme.raised),
+            ("warning in a list", Theme.warning, Theme.surface),
+            ("warning in a selected row", Theme.warning, Theme.selection),
+            ("warning in an editor", Theme.warning, Theme.surfaceOpen),
+            ("error in a list", Theme.danger, Theme.surface),
+            ("error in a selected row", Theme.danger, Theme.selection),
+            ("error in an editor", Theme.danger, Theme.surfaceOpen),
+            ("delete button", Theme.danger, Theme.dangerTint)
+        ]
+        for (name, foreground, background) in pairs {
+            XCTAssertGreaterThanOrEqual(contrast(foreground, background), 4.5, "\(appearance): \(name)")
+        }
     }
 
     private func contrast(_ first: Color, _ second: Color) -> Double {

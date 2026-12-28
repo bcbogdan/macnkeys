@@ -92,6 +92,7 @@ info="$bundle/Contents/Info.plist"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
 cp "$products/MacNKeys" "$bundle/Contents/MacOS/MacNKeys"
 cp Packaging/AppIcon.icns "$bundle/Contents/Resources/AppIcon.icns"
+cp -R Packaging/Fonts "$bundle/Contents/Resources/Fonts"
 cp Packaging/Info.plist "$info"
 
 build_number=${MACNKEYS_BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}

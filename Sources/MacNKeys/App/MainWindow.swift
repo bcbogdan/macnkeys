@@ -2,32 +2,77 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 
-/// The dark window from the design. It also routes the keys of the focused list, because `onKeyPress` needs macOS 14.
-final class MainWindow: NSWindow {
-    static let defaultSize = NSSize(width: 880, height: 760)
-    static let minimumSize = NSSize(width: 680, height: 520)
+/// The window with the pages in its toolbar. It also routes the keys of the focused list, because `onKeyPress` needs
+/// macOS 14.
+final class MainWindow: NSWindow, NSToolbarDelegate {
+    static let defaultSize = NSSize(width: 880, height: 740)
+    static let minimumSize = NSSize(width: 680, height: 500)
+    private static let pagesItem = NSToolbarItem.Identifier("Pages")
 
     private let model: AppModel
 
-    init(model: AppModel) {
+    init(model: AppModel, delegate: NSWindowDelegate) {
         self.model = model
         super.init(
             contentRect: NSRect(origin: .zero, size: Self.defaultSize),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
-        let content = FullSizeHostingView(rootView: MainView(model: model))
+        // Before any SwiftUI view is added: those ask for the undo manager, and without a delegate the window makes its own.
+        self.delegate = delegate
+        let content = NSHostingView(rootView: MainView(model: model))
         content.sizingOptions = []
 
-        title = "MacNKeys"
+        title = "Mac n Keys"
         titleVisibility = .hidden
         titlebarAppearsTransparent = true
-        appearance = NSAppearance(named: .darkAqua)
         backgroundColor = NSColor(Theme.background)
+        toolbar = makeToolbar()
+        toolbarStyle = .unified
         contentView = content
         contentMinSize = Self.minimumSize
         isReleasedWhenClosed = false
+    }
+
+    private func makeToolbar() -> NSToolbar {
+        let toolbar = NSToolbar(identifier: "MainWindow")
+        toolbar.delegate = self
+        toolbar.displayMode = .iconOnly
+        toolbar.allowsUserCustomization = false
+        toolbar.centeredItemIdentifiers = [Self.pagesItem]
+        return toolbar
+    }
+
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        [Self.pagesItem]
+    }
+
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        [Self.pagesItem]
+    }
+
+    func toolbar(
+        _ toolbar: NSToolbar,
+        itemForItemIdentifier identifier: NSToolbarItem.Identifier,
+        willBeInsertedIntoToolbar flag: Bool
+    ) -> NSToolbarItem? {
+        let item = NSToolbarItem(itemIdentifier: identifier)
+        item.label = "Pages"
+        item.view = NSHostingView(rootView: NavigationBar(
+            model: model, appState: model.appState, remapController: model.remapController
+        ))
+        return item
+    }
+
+    /// AppKit gives a window that appears for the first time a first responder, here the search field. It would keep the
+    /// arrow keys from the list.
+    override func order(_ place: NSWindow.OrderingMode, relativeTo otherWindow: Int) {
+        let isAppearing = !isVisible && place != .out
+        super.order(place, relativeTo: otherWindow)
+        if isAppearing {
+            makeFirstResponder(nil)
+        }
     }
 
     override func sendEvent(_ event: NSEvent) {
@@ -63,13 +108,6 @@ final class MainWindow: NSWindow {
         case #selector(selectAll(_:)): return model.page != .settings && !model.isEditorOpen
         default: return super.validateMenuItem(menuItem)
         }
-    }
-}
-
-/// Has no safe area. With one, SwiftUI stretches scroll views under the title bar, where they cover the navigation.
-private final class FullSizeHostingView<Content: View>: NSHostingView<Content> {
-    override var safeAreaInsets: NSEdgeInsets {
-        NSEdgeInsets()
     }
 }
 

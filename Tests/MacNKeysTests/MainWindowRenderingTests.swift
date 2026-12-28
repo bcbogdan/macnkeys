@@ -28,6 +28,25 @@ final class MainWindowRenderingTests: XCTestCase {
         }
     }
 
+    func testEveryPageRendersInBothAppearances() throws {
+        XCTAssertNil(harness.window.appearance, "The window must follow the system")
+        let background = try XCTUnwrap(harness.window.backgroundColor)
+        var brightness: [CGFloat] = []
+
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            harness.window.appearance = NSAppearance(named: name)
+            for page in AppPage.allCases {
+                model.page = page
+                harness.settle()
+            }
+            harness.window.effectiveAppearance.performAsCurrentDrawingAppearance {
+                brightness.append(background.usingColorSpace(.sRGB)?.brightnessComponent ?? 0)
+            }
+        }
+        XCTAssertGreaterThan(brightness[0], 0.9)
+        XCTAssertLessThan(brightness[1], 0.2)
+    }
+
     func testShortcutRowsSurviveFilteringSelectionAndResizing() {
         model.shortcutSelection.select("s1")
         harness.settle()
@@ -53,7 +72,9 @@ final class MainWindowRenderingTests: XCTestCase {
             harness.settle()
         }
         editor.draft.category = .windows
-        editor.draft.windowAction = .firstThird
+        for action in WindowAction.allCases {
+            editor.draft.windowAction = action
+        }
         editor.draft.scope = .selectedApps
         editor.draft.scopeApps = ["com.apple.mail", "com.example.missing"]
         harness.settle()
@@ -120,6 +141,46 @@ final class MainWindowRenderingTests: XCTestCase {
         harness.settle()
     }
 
+    func testTheEditorStaysOpenWhenAFilterHidesItsRow() throws {
+        model.editShortcut(id: "s4")
+        harness.settle()
+        let editor = try XCTUnwrap(model.shortcutEditor)
+        editor.recorder.send(.start)
+
+        for text in ["safari", "nothing matches", ""] {
+            model.searchText = text
+            harness.settle()
+            XCTAssertIdentical(model.shortcutEditor, editor)
+            XCTAssertFalse(editor.recorder.recorder.isRecording, "Moving the editor must not leave hotkeys suspended")
+        }
+        XCTAssertFalse(harness.hotkeys.registered.isEmpty)
+    }
+
+    func testListsRenderWithoutRows() throws {
+        model.deleteShortcuts(ids: Set(model.appState.shortcutRules.map(\.id)))
+        harness.settle()
+        model.newShortcut()
+        harness.settle()
+
+        model.page = .remaps
+        model.deleteRemaps(ids: ["caps", "combo"])
+        harness.settle()
+        model.newRemap()
+        harness.settle()
+
+        model.page = .pausedApps
+        model.removePausedApps(Set(model.appState.pausedApps))
+        harness.settle()
+        XCTAssertEqual(model.appState.pausedApps, [])
+    }
+
+    /// The buttons are invisible until the pointer is on the row, which VoiceOver never is.
+    func testRowButtonsAreAlwaysAccessible() {
+        let labels = harness.accessibilityLabels()
+        XCTAssertTrue(labels.contains("Edit Open Safari"), "\(labels)")
+        XCTAssertTrue(labels.contains("Delete Open Safari"), "\(labels)")
+    }
+
     func testReloadingTheConfigWhileEditing() throws {
         model.editShortcut(id: "s0")
         harness.settle()
@@ -165,10 +226,11 @@ final class MainWindowRenderingTests: XCTestCase {
         XCTAssertNil(broken.model.shortcutEditor)
     }
 
-    func testPagesCanBeClickedInTheTitleBar() {
+    func testPagesCanBeClickedInTheToolbar() {
         let middle = harness.window.frame.width / 2
+        let toolbarHeight = harness.window.frame.height - harness.window.contentLayoutRect.height
         for x in stride(from: middle - 220, through: middle + 220, by: 20) {
-            harness.click(CGPoint(x: x, y: 14))
+            harness.click(CGPoint(x: x, y: toolbarHeight / 2))
             if model.page == .remaps {
                 return
             }

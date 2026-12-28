@@ -38,15 +38,15 @@ public enum ConfigError: LocalizedError, Equatable, Sendable {
         case .invalidURL(let id):
             return "Shortcut \"\(id)\" needs a full URL, such as https://example.com."
         case .missingFile(let path):
-            return "The config file at \(path) is missing. Restore it, or relaunch MacNKeys to start with an empty one."
+            return "The config file at \(path) is missing. Restore it, or relaunch Mac n Keys to start with an empty one."
         case .brokenSymlink(let path):
             return "The config file at \(path) is a symlink to a file that does not exist."
         case .symlinkLoop(let path):
             return "The config path \(path) contains a symlink loop."
         case .changedOnDisk:
-            return "The config file was changed outside MacNKeys, so your edit was not saved. Check the reloaded shortcuts and try again."
+            return "The config file was changed outside Mac n Keys, so your edit was not saved. Check the reloaded shortcuts and try again."
         case .itemChangedOnDisk:
-            return "This was changed or removed outside MacNKeys while you were editing it, so your edit was not saved. Cancel, then open it again."
+            return "This was changed or removed outside Mac n Keys while you were editing it, so your edit was not saved. Cancel, then open it again."
         case .savingBlocked(let reason):
             return "Changes cannot be saved until the config file loads. \(reason)"
         }

@@ -16,7 +16,7 @@ final class StatusMenuModelTests: XCTestCase {
 
         XCTAssertEqual(model.icon, .normal)
         XCTAssertEqual(model.items, [
-            .status("MacNKeys is running", isRunning: true),
+            .status("Mac n Keys is running", isRunning: true),
             .separator,
             .command("Pause Shortcuts", .pauseAll(nil)),
             .command("Pause for 1 Hour", .pauseAll(3600)),
@@ -27,7 +27,7 @@ final class StatusMenuModelTests: XCTestCase {
             .command("Reload Config", .reloadConfig),
             .command("Reveal Config in Finder", .revealConfig),
             .separator,
-            .command("Quit MacNKeys", .quit)
+            .command("Quit Mac n Keys", .quit)
         ])
     }
 

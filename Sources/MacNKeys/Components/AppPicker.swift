@@ -30,11 +30,11 @@ struct AppPicker: View {
                 onChoose: onChoose,
                 onCancel: { onCancel?() }
             )
-            HStack(spacing: 6) {
-                Button("Choose another app…", action: chooseFile)
+            HStack(spacing: Theme.Space.s) {
+                Button("Choose another app…", action: chooseFile).padding(.leading, -Theme.Space.s)
                 Spacer()
                 if let onCancel {
-                    Button("Done", action: onCancel)
+                    Button("Done", action: onCancel).padding(.trailing, -Theme.Space.s)
                 }
             }
             .buttonStyle(.theme(.ghost, small: true))
@@ -58,29 +58,32 @@ struct AppLabel: View {
     let icon: NSImage
 
     var body: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 6) {
             Image(nsImage: icon).resizable().frame(width: 18, height: 18).accessibilityHidden(true)
-            Text(name).font(.system(size: 13, weight: .medium)).foregroundColor(Theme.text).lineLimit(1)
+            Text(name).font(Typography.label).foregroundColor(Theme.text).lineLimit(1)
         }
     }
 }
 
 /// An editable set of apps, shown as removable chips.
 struct AppChips: View {
+    let addTitle: String
     @ObservedObject var apps: AppDirectory
     @Binding var bundleIDs: [String]
 
     @State private var isPicking = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            FlowLayout {
-                ForEach(bundleIDs, id: \.self) { bundleID in
-                    chip(bundleID)
+        VStack(alignment: .leading, spacing: Theme.Space.s) {
+            if !bundleIDs.isEmpty {
+                FlowLayout {
+                    ForEach(bundleIDs, id: \.self, content: chip)
                 }
-                if !isPicking {
-                    Button("Add app…") { isPicking = true }.buttonStyle(.theme(.secondary, small: true))
-                }
+            }
+            if !isPicking {
+                Button { isPicking = true } label: { Label(addTitle, systemImage: "plus") }
+                    .buttonStyle(.theme(.ghost, small: true))
+                    .padding(.leading, -Theme.Space.s)
             }
             if isPicking {
                 AppPicker(
@@ -97,18 +100,21 @@ struct AppChips: View {
     }
 
     private func chip(_ bundleID: String) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Theme.Space.xs) {
             AppLabel(name: apps.name(for: bundleID), icon: apps.icon(for: bundleID))
             Button {
                 bundleIDs.removeAll { $0 == bundleID }
             } label: {
-                Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundColor(Theme.textDim)
+                Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundColor(Theme.textDim)
+                    .frame(width: 16, height: 16)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Remove \(apps.name(for: bundleID))")
         }
-        .padding(.horizontal, 8)
-        .frame(height: 26)
-        .card(Theme.raised, radius: Theme.controlRadius)
+        .padding(.leading, 5)
+        .padding(.trailing, Theme.Space.xs)
+        .frame(height: Theme.Size.smallControl)
+        .tone(Theme.raised, radius: Theme.Radius.small)
     }
 }

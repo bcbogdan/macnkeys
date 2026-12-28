@@ -13,7 +13,7 @@ struct KeyRecorderField: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Theme.Space.s) {
             box
             if let notice = recorder.notice {
                 ProblemText(message: notice.message)
@@ -51,58 +51,62 @@ struct KeyRecorderField: View {
     }
 
     private var box: some View {
-        HStack(spacing: 12) {
-            combo
-            Spacer(minLength: 0)
-            Button(action: toggle) {
-                RoundedRectangle(cornerRadius: 7)
-                    .fill(recorder.isRecording ? Theme.dangerDim : Theme.keycapTop)
-                    .frame(width: 32, height: 32)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: recorder.isRecording ? 1 : 5)
-                            .fill(recorder.isRecording ? Theme.danger : Theme.text)
-                            .frame(width: recorder.isRecording ? 8 : 10, height: recorder.isRecording ? 8 : 10)
-                    }
+        Button(action: toggle) {
+            VStack(spacing: Theme.Space.m) {
+                keys.frame(height: Theme.Size.heroKeycap)
+                caption
             }
-            .buttonStyle(.plain)
-            .help(recorder.isRecording ? "Stop recording" : "Record a key combo")
-            .accessibilityLabel(recorder.isRecording ? "Stop recording" : "Record key combo")
-            .accessibilityValue(recorder.keys.map(KeyChordText.spoken) ?? "No keys recorded yet")
+            .frame(maxWidth: .infinity)
+            .frame(height: Theme.Size.keyWell)
+            .tone(Theme.well)
+            .focusOutline(recorder.isRecording)
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 12)
-        .frame(minHeight: 50)
-        .background(Theme.raised, in: shape)
-        .overlay(shape.strokeBorder(
-            recorder.isRecording ? Theme.accent : Theme.border,
-            style: StrokeStyle(lineWidth: 1, dash: recorder.isRecording ? [] : [4, 3])
-        ))
-        .contentShape(shape)
-        .onTapGesture(perform: toggle)
+        .buttonStyle(.plain)
+        .motion(Theme.Motion.press, value: recorder)
+        .help(recorder.isRecording ? "Stop recording" : "Record a key combo")
+        .accessibilityLabel(recorder.isRecording ? "Stop recording" : "Record key combo")
+        .accessibilityValue(recorder.keys.map(KeyChordText.spoken) ?? "No keys recorded yet")
     }
 
-    @ViewBuilder private var combo: some View {
+    @ViewBuilder private var keys: some View {
         if recorder.isRecording {
-            let held = KeyModifier.displayOrder.filter(recorder.heldModifiers.contains)
-            if held.isEmpty {
-                hint("Press your key combo… Escape cancels, Delete clears.")
-            } else {
-                Keycaps(parts: held.map(\.symbol) + ["…"], spacing: 5)
+            let held = KeyModifier.displayOrder.filter(recorder.heldModifiers.contains).map(\.symbol)
+            HStack(spacing: Theme.Space.s) {
+                if !held.isEmpty {
+                    keycaps(held, look: .pressed)
+                }
+                Keycap(label: " ", height: Theme.Size.heroKeycap, look: .empty)
             }
         } else if let keys = recorder.keys {
-            Keycaps(parts: KeyboardLayoutLabels.parts(for: keys), spacing: 5)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(KeyChordText.spoken(keys))
+            keycaps(KeyboardLayoutLabels.parts(for: keys), look: .normal)
+                .transition(.scale(scale: 0.95).combined(with: .opacity))
         } else {
-            hint("No keys recorded yet. Click to record.")
+            keycaps(["⌥", " "], look: .empty)
         }
     }
 
-    private func hint(_ text: String) -> some View {
-        Text(text).font(.system(size: 12.5)).foregroundColor(Theme.textDim)
+    /// As large as fits, because a combo can have five keys or a long name.
+    private func keycaps(_ parts: [String], look: Keycap.Look) -> some View {
+        ViewThatFits(in: .horizontal) {
+            Keycaps(parts: parts, height: Theme.Size.heroKeycap, look: look)
+            Keycaps(parts: parts, height: Theme.Size.heroKeycap * 0.75, look: look)
+            Keycaps(parts: parts, look: look)
+        }
     }
 
-    private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: Theme.controlRadius)
+    @ViewBuilder private var caption: some View {
+        if recorder.isRecording {
+            HStack(spacing: 6) {
+                Circle().fill(Theme.accentMark).frame(width: 6, height: 6)
+                Text("Press keys · Esc cancels, ⌫ clears").foregroundColor(Theme.text)
+            }
+            .font(Typography.caption)
+        } else {
+            Text(recorder.keys == nil ? "Click to record keys" : "Click to change")
+                .font(Typography.caption)
+                .foregroundColor(Theme.textDim)
+        }
     }
 
     private func toggle() {

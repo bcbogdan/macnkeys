@@ -26,17 +26,18 @@ struct SearchableList: View {
     @State private var highlighted: String?
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 0) {
             SearchBox(
-                prompt: prompt, text: $query, fill: Theme.raised, focusesOnAppear: focusesOnAppear,
+                prompt: prompt, text: $query, fill: .clear, outlinesFocus: false, focusesOnAppear: focusesOnAppear,
                 onMove: move, onSubmit: { candidate.map(onChoose) }, onCancel: onCancel
             )
+            Hairline()
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(sections) { section in
                             Text(section.title)
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(Typography.label)
                                 .foregroundColor(Theme.textDim)
                                 .padding(.horizontal, 10)
                                 .padding(.top, 10)
@@ -56,14 +57,14 @@ struct SearchableList: View {
                     }
                 }
             }
-            .frame(height: 210)
+            .frame(height: Theme.Size.picker)
             .overlay {
                 if items.isEmpty {
                     HelpText("Nothing matches this search.")
                 }
             }
-            .card(Theme.raised, radius: Theme.controlRadius)
         }
+        .tone(Theme.well)
     }
 
     private func row(_ item: Item) -> some View {
@@ -74,15 +75,15 @@ struct SearchableList: View {
                 if let icon {
                     Image(nsImage: icon(item.id)).resizable().frame(width: 18, height: 18)
                 }
-                Text(item.title).font(.system(size: 13)).foregroundColor(Theme.text).lineLimit(1)
+                Text(item.title).font(Typography.body).foregroundColor(Theme.text).lineLimit(1)
                 Spacer(minLength: 0)
                 if item.id == current {
-                    Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundColor(Theme.accent)
+                    Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundColor(Theme.accentText)
                 }
             }
             .padding(.horizontal, 10)
-            .frame(height: 28)
-            .background(item.id == candidate ? Theme.keycapTop : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .frame(height: Theme.Size.smallControl)
+            .tone(item.id == candidate ? Theme.raised : .clear, radius: Theme.Radius.small)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -4,7 +4,8 @@ import SwiftUI
 struct SearchBox: View {
     let prompt: String
     @Binding var text: String
-    var fill = Theme.panel
+    var fill = Theme.surface
+    var outlinesFocus = true
     var focusesOnAppear = false
     /// Moves the focus here whenever it increases.
     var focusRequests = 0
@@ -19,7 +20,7 @@ struct SearchBox: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
                 .foregroundColor(Theme.textDim)
                 .accessibilityHidden(true)
             QueryField(
@@ -34,9 +35,20 @@ struct SearchBox: View {
                 .accessibilityLabel("Clear search")
             }
         }
-        .padding(.horizontal, 11)
-        .frame(height: 40)
-        .card(fill, border: isFocused ? Theme.accentDim : Theme.border, radius: Theme.controlRadius)
+        .padding(.horizontal, 10)
+        .frame(height: Theme.Size.control)
+        .tone(fill)
+        .focusOutline(isFocused && outlinesFocus)
+    }
+}
+
+extension View {
+    func focusOutline(_ isFocused: Bool) -> some View {
+        overlay {
+            RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+                .strokeBorder(Theme.accentMark.opacity(isFocused ? 0.7 : 0))
+        }
+        .motion(Theme.Motion.quick, value: isFocused)
     }
 }
 
@@ -59,10 +71,10 @@ private struct QueryField: NSViewRepresentable {
         field.focusRingType = .none
         field.usesSingleLineMode = true
         field.cell?.isScrollable = true
-        field.font = .systemFont(ofSize: 13.5)
+        field.font = Typography.field
         field.textColor = NSColor(Theme.text)
         field.placeholderAttributedString = NSAttributedString(string: prompt, attributes: [
-            .font: NSFont.systemFont(ofSize: 13.5), .foregroundColor: NSColor(Theme.textDim)
+            .font: Typography.field, .foregroundColor: NSColor(Theme.textDim)
         ])
         field.setAccessibilityLabel(prompt)
         field.focusesOnAppear = focusesOnAppear

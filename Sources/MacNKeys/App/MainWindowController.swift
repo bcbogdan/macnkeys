@@ -27,9 +27,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     }
 
     func makeWindow() -> MainWindow {
-        let window = MainWindow(model: model)
-        window.delegate = self
-        return window
+        MainWindow(model: model, delegate: self)
     }
 
     func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager? {

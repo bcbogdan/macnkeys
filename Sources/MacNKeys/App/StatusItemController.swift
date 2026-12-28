@@ -38,12 +38,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     private func updateButton() {
         let menuModel = menuModel()
-        let image = NSImage(
-            systemSymbolName: menuModel.icon.symbolName,
-            accessibilityDescription: "MacNKeys: \(menuModel.summary)"
-        )
-        image?.isTemplate = true
-        statusItem.button?.image = image
+        statusItem.button?.image = menuModel.icon.image(accessibilityDescription: "Mac n Keys: \(menuModel.summary)")
         statusItem.button?.toolTip = menuModel.summary
     }
 
@@ -123,12 +118,18 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     }
 }
 
-private extension StatusMenuModel.Icon {
-    var symbolName: String {
+extension StatusMenuModel.Icon {
+    func image(accessibilityDescription: String) -> NSImage? {
         switch self {
-        case .normal: return "keyboard"
-        case .paused: return "pause.circle"
-        case .attention: return "exclamationmark.triangle"
+        case .normal: return MenuBarMark.image(accessibilityDescription: accessibilityDescription)
+        case .paused: return Self.symbol("pause.circle", accessibilityDescription)
+        case .attention: return Self.symbol("exclamationmark.triangle", accessibilityDescription)
         }
+    }
+
+    private static func symbol(_ name: String, _ accessibilityDescription: String) -> NSImage? {
+        let image = NSImage(systemSymbolName: name, accessibilityDescription: accessibilityDescription)
+        image?.isTemplate = true
+        return image
     }
 }

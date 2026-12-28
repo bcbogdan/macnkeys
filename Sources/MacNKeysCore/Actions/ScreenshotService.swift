@@ -83,7 +83,7 @@ enum ScreenshotError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .permissionMissing:
-            return "Screen Recording permission is required. Allow MacNKeys in System Settings > Privacy & Security, then relaunch it."
+            return "Screen Recording permission is required. Allow Mac n Keys in System Settings > Privacy & Security, then relaunch it."
         case .failed(let message):
             return "The screenshot failed: \(message)"
         }

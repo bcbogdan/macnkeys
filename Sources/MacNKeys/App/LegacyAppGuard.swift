@@ -12,9 +12,9 @@ enum LegacyAppGuard {
             NSApp.activate(ignoringOtherApps: true)
             let alert = NSAlert()
             alert.messageText = "\(LegacyApp.name), the old version of this app, is still running."
-            alert.informativeText = "Both would react to the same shortcuts. MacNKeys can start once \(LegacyApp.name) has quit."
+            alert.informativeText = "Both would react to the same shortcuts. Mac n Keys can start once \(LegacyApp.name) has quit."
             alert.addButton(withTitle: "Quit \(LegacyApp.name)")
-            alert.addButton(withTitle: "Quit MacNKeys")
+            alert.addButton(withTitle: "Quit Mac n Keys")
             guard alert.runModal() == .alertFirstButtonReturn else {
                 return false
             }

@@ -1,26 +1,25 @@
 import SwiftUI
 
+/// Neutral on purpose: most switches are on, and a list of accent colors would outshine its names.
 struct SwitchStyle: ToggleStyle {
     @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     func makeBody(configuration: Configuration) -> some View {
         Button {
             configuration.isOn.toggle()
         } label: {
             Capsule()
-                .fill(configuration.isOn ? Theme.accentDim : Theme.keycap)
-                .overlay(Capsule().inset(by: 0.5).stroke(configuration.isOn ? .clear : Theme.border))
+                .fill(configuration.isOn ? Theme.switchOn : Theme.switchOff)
+                .frame(width: 28, height: 17)
                 .overlay(alignment: configuration.isOn ? .trailing : .leading) {
                     Circle()
-                        .fill(configuration.isOn ? Theme.accent : Theme.faint)
-                        .frame(width: 14, height: 14)
-                        .shadow(color: configuration.isOn ? Theme.accent.opacity(0.22) : .clear, radius: 3)
-                        .padding(.horizontal, 3)
+                        .fill(configuration.isOn ? Theme.switchKnob : Theme.faint)
+                        .shadow(color: Theme.shadow, radius: 1, y: 0.5)
+                        .padding(2.5)
                 }
-                .frame(width: 36, height: 20)
-                .contentShape(Capsule())
-                .animation(reducesMotion ? nil : .easeOut(duration: 0.15), value: configuration.isOn)
+                .padding(.vertical, 5)
+                .contentShape(Rectangle())
+                .motion(Theme.Motion.quick, value: configuration.isOn)
         }
         .buttonStyle(.plain)
         .opacity(isEnabled ? 1 : 0.45)
@@ -37,11 +36,11 @@ struct SwitchRow: View {
     @Binding var isOn: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Theme.Space.m) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13.5, weight: .medium)).foregroundColor(Theme.text)
+                Text(title).font(Typography.body).foregroundColor(Theme.text)
                 if let detail {
-                    Text(detail).font(.system(size: 12)).foregroundColor(Theme.textDim)
+                    HelpText(detail)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)

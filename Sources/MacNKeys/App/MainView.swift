@@ -13,13 +13,11 @@ struct MainView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            NavigationBar(model: model, appState: appState, remapController: model.remapController)
             notices
             page.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Theme.background)
         .tint(Theme.accent)
-        .preferredColorScheme(.dark)
         .confirmationDialog("Discard your changes?", isPresented: isConfirmingDiscard) {
             Button("Discard Changes", role: .destructive) { model.discardRequest?.perform() }
             Button("Keep Editing", role: .cancel) {}
@@ -45,7 +43,7 @@ struct MainView: View {
 
     /// Outside the scrolling page, so that a failed edit is seen wherever it was made.
     private var notices: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: Theme.Space.s) {
             if let message = appState.configErrorMessage {
                 Notice(
                     kind: .error,
@@ -62,9 +60,9 @@ struct MainView: View {
                 }
             }
         }
-        .frame(maxWidth: Theme.contentWidth)
+        .frame(maxWidth: Theme.Size.content)
         .padding(.horizontal, 20)
-        .padding(.top, appState.configErrorMessage == nil && appState.editErrorMessage == nil ? 0 : 12)
+        .padding(.top, appState.configErrorMessage == nil && appState.editErrorMessage == nil ? 0 : Theme.Space.s)
     }
 
     private var configErrorConsequence: String {

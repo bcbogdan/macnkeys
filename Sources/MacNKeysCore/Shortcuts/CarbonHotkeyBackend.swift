@@ -140,7 +140,7 @@ public enum HotkeyRegistryError: LocalizedError, Equatable, Sendable {
         case .registrationFailed(let keyChord, let status):
             return "macOS did not accept \"\(keyChord)\" as a shortcut (error \(status)). Choose different keys."
         case .unregistrationFailed(let keyChord, let status):
-            return "\"\(keyChord)\" could not be released (error \(status)). Relaunch MacNKeys to free it."
+            return "\"\(keyChord)\" could not be released (error \(status)). Relaunch Mac n Keys to free it."
         }
     }
 }

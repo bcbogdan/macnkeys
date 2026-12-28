@@ -95,7 +95,7 @@ public struct StatusMenuModel: Equatable {
                 .command("Reload Config", .reloadConfig),
                 .command("Reveal Config in Finder", .revealConfig),
                 .separator,
-                .command("Quit MacNKeys", .quit)
+                .command("Quit Mac n Keys", .quit)
             ]
     }
 
@@ -107,7 +107,7 @@ public struct StatusMenuModel: Equatable {
             return "Shortcuts are paused until \(formatTime(end))"
         case nil:
             guard input.isCurrentAppPaused, let app = input.currentApp else {
-                return "MacNKeys is running"
+                return "Mac n Keys is running"
             }
 
             return "Shortcuts are paused in \(app.name)"

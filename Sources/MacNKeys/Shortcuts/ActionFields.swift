@@ -7,7 +7,7 @@ struct ActionFields: View {
     @ObservedObject var apps: AppDirectory
 
     @State private var isChoosingApp = false
-    @State private var showsMorePlacements = false
+    @State private var hoveredPlacement: WindowAction?
     @FocusState private var isLinkFocused: Bool
 
     var body: some View {
@@ -21,111 +21,79 @@ struct ActionFields: View {
     }
 
     @ViewBuilder private var app: some View {
-        Field(label: "App") {
-            if let bundleID = draft.bundleID, !isChoosingApp {
-                HStack {
-                    AppLabel(name: apps.name(for: bundleID), icon: apps.icon(for: bundleID))
-                    Spacer()
-                    Button("Change…") { isChoosingApp = true }.buttonStyle(.theme(.secondary, small: true))
+        if let bundleID = draft.bundleID, !isChoosingApp {
+            Button { isChoosingApp = true } label: {
+                HStack(spacing: Theme.Space.s) {
+                    Image(nsImage: apps.icon(for: bundleID)).resizable()
+                        .frame(width: Theme.Size.rowIcon, height: Theme.Size.rowIcon)
+                    Text(apps.name(for: bundleID)).font(Typography.body).foregroundColor(Theme.text).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Text("Change").font(Typography.label).foregroundColor(Theme.textDim)
                 }
-                .padding(.horizontal, 12)
-                .frame(height: 44)
-                .card(Theme.raised, radius: Theme.controlRadius)
-            } else {
-                AppPicker(
-                    apps: apps,
-                    focusesOnAppear: isChoosingApp,
-                    onChoose: { bundleID in
-                        draft.bundleID = bundleID
-                        isChoosingApp = false
-                    },
-                    onCancel: isChoosingApp ? { isChoosingApp = false } : nil
-                )
+                .padding(.horizontal, 10)
+                .frame(height: Theme.Size.row)
+                .tone(Theme.well)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("App")
+            .accessibilityValue(apps.name(for: bundleID))
+            .accessibilityHint("Chooses another app")
+        } else {
+            AppPicker(
+                apps: apps,
+                focusesOnAppear: isChoosingApp,
+                onChoose: { bundleID in
+                    draft.bundleID = bundleID
+                    isChoosingApp = false
+                },
+                onCancel: isChoosingApp ? { isChoosingApp = false } : nil
+            )
         }
-        SwitchRow(
-            title: "Hide the app if it is already in front",
-            isOn: $draft.hideIfFrontmost
-        )
+        SwitchRow(title: "Hide the app if it is already in front", isOn: $draft.hideIfFrontmost)
     }
 
     private var placement: some View {
-        Field(label: "Placement") {
-            placements(WindowActionGroup.common, columns: 3)
-            if showsMorePlacements || WindowActionGroup.more.contains(draft.windowAction) {
-                placements(WindowActionGroup.more, columns: 4)
-            } else {
-                Button("Quarters, thirds and more…") { showsMorePlacements = true }
-                    .buttonStyle(.theme(.ghost, small: true))
-            }
+        Field(label: "Placement", value: (hoveredPlacement ?? draft.windowAction).displayName) {
+            OptionGrid(
+                options: WindowAction.pickerOrder, columns: WindowAction.pickerColumns, showsTitles: false,
+                selection: $draft.windowAction, hovered: $hoveredPlacement, title: \.displayName
+            ) { PlacementGlyph(action: $0) }
         }
     }
 
-    private func placements(_ actions: [WindowAction], columns: Int) -> some View {
-        OptionGrid(options: actions, columns: columns, selection: $draft.windowAction, title: \.displayName) {
-            PlacementGlyph(action: $0, isSelected: $1)
+    @ViewBuilder private var spotify: some View {
+        OptionGrid(options: SpotifyAction.allCases, columns: 2, selection: $draft.spotifyAction, title: \.displayName) {
+            symbol($0.symbolName)
         }
-    }
-
-    private var spotify: some View {
-        Field(label: "Command") {
-            OptionGrid(options: SpotifyAction.allCases, columns: 4, selection: $draft.spotifyAction, title: \.displayName) { action, _ in
-                Image(systemName: action.symbolName).font(.system(size: 16, weight: .medium))
-            }
-            HelpText("Works while Spotify is running. macOS asks for permission the first time.")
-        }
+        HelpText("Works while Spotify is running. macOS asks for permission the first time.")
     }
 
     @ViewBuilder private var link: some View {
-        Field(label: "Link") {
-            TextField("Link", text: $draft.url, prompt: Text(verbatim: "https://… or raycast://…").foregroundColor(Theme.textDim))
-                .textFieldStyle(.plain)
-                .labelsHidden()
-                .font(.system(size: 13.5))
-                .foregroundColor(Theme.text)
-                .focused($isLinkFocused)
-                .padding(.horizontal, 11)
-                .frame(height: 38)
-                .card(Theme.raised, border: isLinkFocused ? Theme.accentDim : Theme.border, radius: Theme.controlRadius)
-            HelpText("To run a Raycast command, select it in Raycast, press ⌘K and choose Copy Deeplink. Then paste it here. Raycast asks you to confirm the first time.")
-        }
+        TextField("Link", text: $draft.url, prompt: Text(verbatim: "https://… or raycast://…").foregroundColor(Theme.textDim))
+            .textFieldStyle(.plain)
+            .labelsHidden()
+            .font(Typography.body)
+            .foregroundColor(Theme.text)
+            .focused($isLinkFocused)
+            .padding(.horizontal, 10)
+            .frame(height: Theme.Size.control)
+            .tone(Theme.well)
+            .focusOutline(isLinkFocused)
+        HelpText("To run a Raycast command, select it in Raycast, press ⌘K and choose Copy Deeplink. Then paste it here. Raycast asks you to confirm the first time.")
         SwitchRow(title: "Keep the current app in front", isOn: $draft.opensInBackground)
     }
 
-    private var screenshot: some View {
-        Field(label: "Command") {
-            OptionGrid(options: SystemAction.allCases, columns: 4, selection: $draft.systemAction, title: \.displayName) { action, _ in
-                Image(systemName: action.symbolName).font(.system(size: 16, weight: .medium))
-            }
-            if draft.systemAction != .screenshotTool {
-                HelpText("Needs the Screen Recording permission. macOS asks for it the first time.")
-            }
+    @ViewBuilder private var screenshot: some View {
+        OptionGrid(options: SystemAction.allCases, columns: 2, selection: $draft.systemAction, title: \.displayName) {
+            symbol($0.symbolName)
+        }
+        if draft.systemAction != .screenshotTool {
+            HelpText("Needs the Screen Recording permission. macOS asks for it the first time.")
         }
     }
-}
 
-private extension SpotifyAction {
-    var symbolName: String {
-        switch self {
-        case .playPause: return "playpause.fill"
-        case .next: return "forward.end.fill"
-        case .previous: return "backward.end.fill"
-        case .volumeUp: return "speaker.wave.3.fill"
-        case .volumeDown: return "speaker.wave.1.fill"
-        case .toggleMute: return "speaker.slash.fill"
-        case .toggleShuffle: return "shuffle"
-        case .toggleRepeat: return "repeat"
-        }
-    }
-}
-
-private extension SystemAction {
-    var symbolName: String {
-        switch self {
-        case .screenshotTool: return "camera.viewfinder"
-        case .screenshotArea: return "rectangle.dashed"
-        case .screenshotWindow: return "macwindow"
-        case .screenshotScreen: return "display"
-        }
+    private func symbol(_ name: String) -> some View {
+        Image(systemName: name).font(.system(size: 13, weight: .medium))
     }
 }

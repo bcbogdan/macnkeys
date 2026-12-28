@@ -5,72 +5,86 @@ struct ThemeButtonStyle: ButtonStyle {
         case primary
         case secondary
         case ghost
-        case danger
+        /// Quiet until the pointer is on it.
+        case destructive
     }
 
     let kind: Kind
     var isSmall = false
+    /// An invisible button still takes the keyboard focus and is still read by VoiceOver.
+    var isVisible = true
 
     func makeBody(configuration: Configuration) -> some View {
-        ThemeButtonBody(configuration: configuration, kind: kind, isSmall: isSmall)
+        ThemeButtonBody(configuration: configuration, style: self)
     }
 }
 
 extension ButtonStyle where Self == ThemeButtonStyle {
-    static func theme(_ kind: ThemeButtonStyle.Kind, small: Bool = false) -> ThemeButtonStyle {
-        ThemeButtonStyle(kind: kind, isSmall: small)
+    static func theme(_ kind: ThemeButtonStyle.Kind, small: Bool = false, isVisible: Bool = true) -> ThemeButtonStyle {
+        ThemeButtonStyle(kind: kind, isSmall: small, isVisible: isVisible)
     }
 }
 
 private struct ThemeButtonBody: View {
     let configuration: ButtonStyle.Configuration
-    let kind: ThemeButtonStyle.Kind
-    let isSmall: Bool
+    let style: ThemeButtonStyle
 
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @State private var isHovered = false
 
     var body: some View {
         configuration.label
-            .font(.system(size: isSmall ? 12 : 13.5, weight: .semibold))
+            .font(style.isSmall ? Typography.label : Typography.heading)
             .lineLimit(1)
             .fixedSize()
             .foregroundColor(foreground)
-            .padding(.horizontal, horizontalPadding)
-            .frame(minHeight: isSmall ? 26 : kind == .ghost || kind == .danger ? 32 : 38)
-            .card(background, border: border, radius: Theme.controlRadius)
-            .contentShape(RoundedRectangle(cornerRadius: Theme.controlRadius))
-            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
-            .onHover { isHovered = $0 && isEnabled }
+            .padding(.horizontal, style.isSmall ? Theme.Space.s : Theme.Space.m)
+            .frame(minHeight: style.isSmall ? Theme.Size.smallControl : Theme.Size.control)
+            .background { background }
+            .contentShape(shape)
+            .scaleEffect(configuration.isPressed && !reducesMotion ? 0.97 : 1)
+            .opacity(style.isVisible ? 1 : 0)
+            .onHover { isHovered = $0 }
+            .motion(Theme.Motion.quick, value: configuration.isPressed)
+            .motion(Theme.Motion.quick, value: isHovered)
+            .motion(Theme.Motion.quick, value: style.isVisible)
     }
 
-    private var horizontalPadding: CGFloat {
-        if isSmall {
-            return 10
-        }
-
-        return kind == .ghost || kind == .danger ? 10 : 16
+    private var isActive: Bool {
+        isHovered && isEnabled
     }
 
     private var foreground: Color {
-        switch kind {
+        guard isEnabled else {
+            return Theme.textDim.opacity(style.kind == .primary ? 1 : 0.5)
+        }
+
+        switch style.kind {
         case .primary: return Theme.onAccent
         case .secondary: return Theme.text
-        case .ghost: return isHovered ? Theme.text : Theme.textDim
-        case .danger: return Theme.danger
+        case .ghost: return isActive ? Theme.text : Theme.textDim
+        case .destructive: return isActive ? Theme.danger : Theme.textDim
         }
     }
 
-    private var background: Color {
-        switch kind {
-        case .primary: return isHovered ? Theme.accentHover : Theme.accent
-        case .secondary: return isHovered ? Theme.raisedHover : Theme.raised
-        case .ghost: return isHovered ? Theme.raised : .clear
-        case .danger: return isHovered ? Theme.dangerDim : .clear
+    @ViewBuilder private var background: some View {
+        switch style.kind {
+        case .primary where isEnabled:
+            shape
+                .fill(LinearGradient(
+                    colors: [Theme.accentLight, isActive ? Theme.accentLight : Theme.accent], startPoint: .top, endPoint: .bottom
+                ))
+                .overlay(shape.strokeBorder(Theme.highlight))
+                .shadow(color: Theme.shadow, radius: 2, y: 1)
+        case .primary: shape.fill(Theme.button)
+        case .secondary: shape.fill(isActive ? Theme.buttonHover : Theme.button).opacity(isEnabled ? 1 : 0.5)
+        case .ghost: shape.fill(isActive ? Theme.button : .clear)
+        case .destructive: shape.fill(isActive ? Theme.dangerTint : .clear)
         }
     }
 
-    private var border: Color {
-        kind == .secondary ? Theme.border : .clear
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: style.isSmall ? Theme.Radius.small : Theme.Radius.control, style: .continuous)
     }
 }

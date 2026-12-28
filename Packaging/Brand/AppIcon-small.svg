@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="bowl" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F07A05"/>
+      <stop offset="1" stop-color="#DC6202"/>
+    </linearGradient>
+    <clipPath id="frame">
+      <rect x="4" y="2" width="56" height="60" rx="18"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="64" height="64" fill="#FFB506"/>
+    <path d="M0 42 C14 52 50 52 64 42 V64 H0 Z" fill="url(#bowl)"/>
+  </g>
+  <g transform="rotate(-10 32 30)">
+    <rect x="14" y="16" width="36" height="34" rx="8" fill="#C97F2C"/>
+    <rect x="14" y="11" width="36" height="33" rx="8" fill="#FFF8E8"/>
+    <path d="M25 21 V35 M25 28 C26 19 39 19 39 28 V35" fill="none" stroke="#E56300" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

@@ -114,7 +114,7 @@ public enum SpotifyError: LocalizedError, Equatable, Sendable {
         case .notRunning:
             return "Spotify is not running."
         case .permissionDenied:
-            return "MacNKeys is not allowed to control Spotify. Turn on Spotify under MacNKeys in System Settings > Privacy & Security > Automation."
+            return "Mac n Keys is not allowed to control Spotify. Turn on Spotify under Mac n Keys in System Settings > Privacy & Security > Automation."
         case .noResponse:
             return "Spotify did not respond."
         case .failed(let status):

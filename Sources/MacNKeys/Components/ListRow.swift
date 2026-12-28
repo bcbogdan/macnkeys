@@ -1,27 +1,90 @@
 import AppKit
 import SwiftUI
 
-/// A card in a list. It only holds values and closures: a row must never depend on the environment for its data.
-struct ListRow<Content: View, Actions: View>: View {
+/// The one surface that all rows of a list share.
+struct ListSurface<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(spacing: 0) { content }
+            .frame(maxWidth: .infinity)
+            .background(Theme.surface)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.surface, style: .continuous))
+    }
+}
+
+struct Hairline: View {
+    var body: some View {
+        Theme.hairline.frame(height: 1)
+    }
+}
+
+/// A row only holds values and closures: it must never depend on the environment for its data.
+struct ListRow<Content: View, Accessory: View>: View {
+    private enum Focus {
+        case edit
+        case delete
+    }
+
+    struct Actions {
+        let name: String
+        let onEdit: () -> Void
+        let onDelete: () -> Void
+    }
+
+    var isFirst = false
     var isSelected = false
-    var isDimmed = false
+    /// Selected without any other row, so that its buttons are unambiguous.
+    var isOnlySelection = false
+    /// Its editor is open below it.
+    var isOpen = false
+    /// Shown while the pointer, a selection of only this row or the keyboard focus is here.
+    var actions: Actions?
+    var problems: [RowProblem] = []
+    /// Where the text starts, which problems and separators line up with.
+    var textInset = Theme.Size.rowIcon + Theme.Space.m
     let onClick: (NSEvent.ModifierFlags) -> Void
     var onDoubleClick: () -> Void = {}
     @ViewBuilder var content: Content
-    @ViewBuilder var actions: Actions
+    @ViewBuilder var accessory: Accessory
+
+    @State private var isHovered = false
+    @FocusState private var focus: Focus?
 
     var body: some View {
-        HStack(spacing: 14) {
-            HStack(spacing: 14) { content }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .opacity(isDimmed ? 0.55 : 1)
-            HStack(spacing: 2) { actions }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Theme.Space.m) {
+                HStack(spacing: Theme.Space.m) { content }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let actions, !isOpen {
+                    buttons(actions)
+                }
+                accessory
+            }
+            .frame(minHeight: Theme.Size.row)
+            if !problems.isEmpty {
+                VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                    ForEach(problems, id: \.message) { ProblemText(message: $0.message, isError: $0.isError) }
+                }
+                .padding(.bottom, 10)
+                .padding(.leading, textInset)
+            }
         }
-        .padding(.vertical, 12)
         .padding(.horizontal, 14)
-        .frame(minHeight: 64)
-        .background { background.opacity(isDimmed && !isSelected ? 0.55 : 1) }
+        .background(background)
+        .overlay(alignment: .top) {
+            if !isFirst {
+                Hairline().padding(.leading, 14 + textInset)
+            }
+        }
+        .overlay(alignment: .leading) {
+            if isSelected, !isOpen {
+                Theme.accentMark.frame(width: 3)
+            }
+        }
         .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
+        .motion(Theme.Motion.quick, value: isHovered)
         .gesture(TapGesture(count: 2).onEnded(onDoubleClick))
         .simultaneousGesture(TapGesture().onEnded {
             // The arrow keys and Delete belong to the text field until it loses the focus.
@@ -32,31 +95,30 @@ struct ListRow<Content: View, Actions: View>: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private var background: some View {
-        Color.clear.card(isSelected ? Theme.raised : Theme.panel, border: isSelected ? Theme.accent : Theme.border)
-    }
-}
-
-/// Title and second line of a row. The second line is brighter while dimmed, or it could not be read.
-struct RowText<Icon: View>: View {
-    let title: String
-    let detail: String
-    var isDimmed = false
-    var problems: [RowProblem] = []
-    @ViewBuilder var icon: Icon
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(Theme.text)
-                .lineLimit(1)
-                .help(title)
-            RowDetail(detail: detail, isDimmed: isDimmed) { icon }
-            ForEach(problems, id: \.message) { problem in
-                ProblemText(message: problem.message, isError: problem.isError).padding(.top, 2)
-            }
+    private func buttons(_ actions: Actions) -> some View {
+        let isVisible = isHovered || isOnlySelection || focus != nil
+        return HStack(spacing: 0) {
+            Button(action: actions.onEdit) { Image(systemName: "square.and.pencil") }
+                .buttonStyle(.theme(.ghost, small: true, isVisible: isVisible))
+                .focused($focus, equals: .edit)
+                .help("Edit")
+                .accessibilityLabel("Edit \(actions.name)")
+            Button(action: actions.onDelete) { Image(systemName: "trash") }
+                .buttonStyle(.theme(.destructive, small: true, isVisible: isVisible))
+                .focused($focus, equals: .delete)
+                .help("Delete")
+                .accessibilityLabel("Delete \(actions.name)")
         }
+    }
+
+    private var background: Color {
+        if isOpen {
+            return Theme.surfaceOpen
+        }
+        if isSelected {
+            return Theme.selection
+        }
+        return isHovered ? Theme.hover : .clear
     }
 }
 
@@ -65,66 +127,33 @@ struct RowProblem: Equatable {
     var isError = false
 }
 
-struct RowDetail<Icon: View>: View {
-    let detail: String
-    let isDimmed: Bool
-    @ViewBuilder var icon: Icon
+/// The name, then on the same line whatever is special about it.
+struct RowTitle: View {
+    let title: String
+    var note: String?
+    var isDimmed = false
 
     var body: some View {
-        HStack(spacing: 5) {
-            icon
-            Text(detail).lineLimit(1).help(detail)
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s) {
+            Text(title)
+                .font(Typography.body)
+                .foregroundColor(isDimmed ? Theme.textDim : Theme.text)
+                .layoutPriority(1)
+                .help(title)
+            if let note {
+                Text(note).font(Typography.caption).foregroundColor(Theme.textDim).help(note)
+            }
         }
-        .font(.system(size: 12))
-        .foregroundColor(isDimmed ? Theme.text : Theme.textDim)
+        .lineLimit(1)
     }
 }
 
-struct RowActions: View {
+struct RowSwitch: View {
     let name: String
     let isOn: Bool
-    let onEdit: () -> Void
-    let onDelete: () -> Void
     let onToggle: (Bool) -> Void
 
     var body: some View {
-        Button(action: onEdit) {
-            PencilGlyph()
-                .stroke(style: StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round))
-                .frame(width: 15, height: 15)
-        }
-        .buttonStyle(.theme(.ghost))
-        .help("Edit")
-        .accessibilityLabel("Edit \(name)")
-
-        Button(action: onDelete) {
-            Image(systemName: "trash").font(.system(size: 13, weight: .medium))
-        }
-        .buttonStyle(.theme(.danger))
-        .help("Delete")
-        .accessibilityLabel("Delete \(name)")
-
-        Toggle("\(name) enabled", isOn: Binding(get: { isOn }, set: onToggle))
-            .toggleStyle(SwitchStyle())
-            .padding(.leading, 4)
-    }
-}
-
-/// Drawn on the design's 24-point grid, because the pencil symbol looks like a plain line at this size.
-private struct PencilGlyph: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: 12, y: 20))
-        path.addLine(to: CGPoint(x: 21, y: 20))
-        path.move(to: CGPoint(x: 16.5, y: 3.5))
-        path.addArc(
-            center: CGPoint(x: 18, y: 5), radius: 2.12,
-            startAngle: .degrees(225), endAngle: .degrees(45), clockwise: false
-        )
-        path.addLine(to: CGPoint(x: 7, y: 19))
-        path.addLine(to: CGPoint(x: 3, y: 20))
-        path.addLine(to: CGPoint(x: 4, y: 16))
-        path.closeSubpath()
-        return path.applying(CGAffineTransform(scaleX: rect.width / 24, y: rect.height / 24))
+        Toggle("\(name) enabled", isOn: Binding(get: { isOn }, set: onToggle)).toggleStyle(SwitchStyle())
     }
 }

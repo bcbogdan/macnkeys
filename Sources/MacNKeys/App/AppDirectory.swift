@@ -1,15 +1,30 @@
 import AppKit
 import MacNKeysCore
+import SwiftUI
 
 /// Names and icons for bundle IDs, and the apps to offer in pickers.
 @MainActor
 final class AppDirectory: ObservableObject {
     @Published private(set) var installed: [InstalledApp] = []
 
+    /// The icon macOS has for this is a white sheet of paper, which stands out more than any real app.
+    private static let missingIcon = NSImage(size: NSSize(width: 32, height: 32), flipped: false) { bounds in
+        let style = NSImage.SymbolConfiguration(pointSize: 26, weight: .regular)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [NSColor(Theme.textDim)]))
+        guard let symbol = NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil)?
+            .withSymbolConfiguration(style) else {
+            return false
+        }
+        symbol.draw(at: NSPoint(x: bounds.midX - symbol.size.width / 2, y: bounds.midY - symbol.size.height / 2),
+                    from: .zero, operation: .sourceOver, fraction: 1)
+        return true
+    }
+
     private let loadInstalled: () async -> [InstalledApp]
     private var isLoaded = false
     private var lookups: [String: InstalledApp?] = [:]
     private var icons: [String: NSImage] = [:]
+    private var linkIcons: [String: NSImage?] = [:]
 
     init(loadInstalled: @escaping () async -> [InstalledApp] = {
         await AppCatalogService().loadInstalledApplications()
@@ -34,12 +49,31 @@ final class AppDirectory: ObservableObject {
         }
 
         guard let url = app(for: bundleID)?.url else {
-            return NSWorkspace.shared.icon(for: .application)
+            return Self.missingIcon
         }
 
         let icon = NSWorkspace.shared.icon(forFile: url.path)
         icons[bundleID] = icon
         return icon
+    }
+
+    /// `nil` for web links, which say nothing about where they lead by showing the browser.
+    func icon(forLink link: String) -> NSImage? {
+        guard let url = URL(string: link), let scheme = url.scheme?.lowercased(), !["http", "https"].contains(scheme) else {
+            return nil
+        }
+
+        if let icon = linkIcons[scheme] {
+            return icon
+        }
+
+        let icon = NSWorkspace.shared.urlForApplication(toOpen: url).map { NSWorkspace.shared.icon(forFile: $0.path) }
+        linkIcons[scheme] = .some(icon)
+        return icon
+    }
+
+    func isInstalled(_ bundleID: String) -> Bool {
+        app(for: bundleID) != nil
     }
 
     func isMissing(_ bundleID: String) -> Bool {

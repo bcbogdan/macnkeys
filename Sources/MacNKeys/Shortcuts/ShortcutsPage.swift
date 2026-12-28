@@ -16,9 +16,11 @@ struct ShortcutsPage: View {
         let list = model.shortcutList
 
         PageLayout(
-            title: "MacNKeys",
-            subtitle: "Every shortcut on this machine, in one place.",
+            title: "Mac n Keys",
+            subtitle: "Every shortcut on this Mac, in one place.",
+            isBranded: true,
             editorID: model.shortcutEditor?.id,
+            editedRow: model.shortcutEditor?.original?.id,
             searchRequests: model.searchRequests,
             cursor: model.shortcutSelection.cursor
         ) {
@@ -28,15 +30,16 @@ struct ShortcutsPage: View {
             .buttonStyle(.theme(.primary))
             .disabled(!appState.canEditConfig)
         } content: {
-            VStack(spacing: 18) {
-                if let editor = model.shortcutEditor {
-                    ShortcutEditorView(editor: editor, model: model).id(editor.id)
-                }
+            VStack(spacing: Theme.Space.m) {
                 pauseNotice
                 actionErrorNotice
-                ShortcutFilters(model: model, list: list)
+                accessibilityNotice(isNeeded: list.rows.contains { $0.category == .windows && $0.rule.enabled })
+                if !list.rows.isEmpty {
+                    ShortcutFilters(model: model, list: list)
+                }
                 rows(isEmpty: list.rows.isEmpty)
             }
+            .motion(Theme.Motion.standard, value: model.shortcutEditor?.id)
         }
     }
 
@@ -64,34 +67,66 @@ struct ShortcutsPage: View {
     }
 
     @ViewBuilder
+    private func accessibilityNotice(isNeeded: Bool) -> some View {
+        if isNeeded, !appState.isAccessibilityPermissionGranted {
+            Notice(
+                kind: .warning,
+                title: "Window shortcuts do not work yet",
+                message: "Mac n Keys needs the Accessibility permission to move and resize windows."
+            ) {
+                Button("Allow…") { [model] in Task { await model.permissions.request(.accessibility) } }
+            }
+        }
+    }
+
+    @ViewBuilder
     private func rows(isEmpty: Bool) -> some View {
         let rows = model.visibleShortcuts
+        let looseEditor = model.shortcutEditor.flatMap { editor in
+            rows.contains { $0.id == editor.original?.id } ? nil : editor
+        }
 
-        if !rows.isEmpty {
-            VStack(spacing: 8) {
+        if !rows.isEmpty || looseEditor != nil {
+            ListSurface {
+                if let looseEditor {
+                    ShortcutEditorView(editor: looseEditor, model: model, isBelowRow: false).id(looseEditor.id)
+                }
                 ForEach(rows) { row in
-                    self.row(row)
+                    VStack(spacing: 0) {
+                        self.row(row, isFirst: row.id == rows.first?.id)
+                        if let editor = model.shortcutEditor, editor.original?.id == row.id {
+                            ShortcutEditorView(editor: editor, model: model, isBelowRow: true).id(editor.id)
+                        }
+                    }
                 }
             }
-        } else if !isEmpty {
-            EmptyList(message: "No shortcuts match. Try a different search, or create one.") {
+            .motion(Theme.Motion.standard, value: rows.map(\.id))
+        }
+
+        if rows.isEmpty, !isEmpty {
+            EmptyList(title: "No shortcuts match", picture: .mark) {
                 Button("Show all") {
                     model.searchText = ""
                     model.category = nil
                 }
                 .buttonStyle(.theme(.secondary, small: true))
             }
-        } else if appState.loadedConfig != nil {
-            EmptyList(message: "No shortcuts yet. Open apps, arrange windows, control Spotify or run Raycast commands with a key combo.") {
-                EmptyView()
-            }
+        } else if isEmpty, looseEditor == nil, appState.loadedConfig != nil {
+            EmptyList(
+                title: "No shortcuts yet",
+                message: "Your keys are ready to serve. Give one an app to open, a window to arrange, a track to skip or a Raycast command to run.",
+                picture: .keys(["⌥", "A"])
+            ) { EmptyView() }
         }
     }
 
-    private func row(_ row: ShortcutRow) -> some View {
+    private func row(_ row: ShortcutRow, isFirst: Bool) -> some View {
         ShortcutRowView(
             row: row,
+            icon: ShortcutIcon.Source(row.rule.action, apps: apps),
+            isFirst: isFirst,
             isSelected: model.shortcutSelection.ids.contains(row.id),
+            isOnlySelection: model.shortcutSelection.ids == [row.id],
             isEdited: model.shortcutEditor?.original?.id == row.id,
             canEdit: appState.canEditConfig,
             onClick: { [model] modifiers in
@@ -113,13 +148,15 @@ struct ShortcutsPage: View {
             }
             .disabled(!appState.canEditConfig)
         }
-        .id(row.id)
     }
 }
 
 struct ShortcutRowView: View {
     let row: ShortcutRow
+    let icon: ShortcutIcon.Source
+    let isFirst: Bool
     let isSelected: Bool
+    let isOnlySelection: Bool
     let isEdited: Bool
     let canEdit: Bool
     let onClick: (NSEvent.ModifierFlags) -> Void
@@ -128,31 +165,29 @@ struct ShortcutRowView: View {
     let onToggle: (Bool) -> Void
 
     var body: some View {
+        let isDimmed = !row.rule.enabled
+
         ListRow(
-            isSelected: isSelected || isEdited,
-            isDimmed: !row.rule.enabled,
+            isFirst: isFirst,
+            isSelected: isSelected,
+            isOnlySelection: isOnlySelection,
+            isOpen: isEdited,
+            actions: canEdit ? .init(name: row.title, onEdit: onEdit, onDelete: onDelete) : nil,
+            problems: row.warnings.map { RowProblem(message: $0) },
             onClick: onClick,
             onDoubleClick: onEdit
         ) {
-            Keycaps(parts: row.keyParts)
-                .frame(minWidth: 124, alignment: .leading)
+            ShortcutIcon(source: icon, isDimmed: isDimmed)
+            RowTitle(title: row.name, note: row.note, isDimmed: isDimmed)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(row.spokenKeys)
-            RowText(
-                title: row.title,
-                detail: row.detail,
-                isDimmed: !row.rule.enabled,
-                problems: row.warnings.map { RowProblem(message: $0) }
-            ) {
-                CategoryIcon(category: row.category)
+                .accessibilityLabel([row.title, row.note].compactMap { $0 }.joined(separator: ", "))
+        } accessory: {
+            if !isEdited {
+                Keycaps(parts: row.keyParts, look: isDimmed ? .dimmed : .normal)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(row.spokenKeys)
             }
-        } actions: {
-            Group {
-                RowActions(
-                    name: row.title, isOn: row.rule.enabled, onEdit: onEdit, onDelete: onDelete, onToggle: onToggle
-                )
-            }
-            .disabled(!canEdit)
+            RowSwitch(name: row.title, isOn: row.rule.enabled, onToggle: onToggle).disabled(!canEdit)
         }
     }
 }

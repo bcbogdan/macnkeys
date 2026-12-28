@@ -18,61 +18,79 @@ struct SettingsPage: View {
         PageLayout(title: "Settings", subtitle: "Startup, the config file and what macOS allows.") {
             EmptyView()
         } content: {
-            VStack(spacing: 18) {
-                Panel(title: "General") {
-                    startup
-                    PanelSeparator()
-                    config
+            VStack(spacing: Theme.Space.xl) {
+                ListSection(title: "General") { EmptyView() } content: {
+                    startup.settingsRow()
+                    Hairline().padding(.leading, 14)
+                    config.settingsRow()
                 }
-                Panel(title: "Permissions") {
-                    HelpText("Only needed for the features listed. Opening apps and links needs none.")
+                ListSection(title: "Permissions") { EmptyView() } content: {
                     ForEach(PermissionKind.allCases) { kind in
-                        PanelSeparator()
+                        if kind != PermissionKind.allCases.first {
+                            Hairline().padding(.leading, 14)
+                        }
                         PermissionRow(
                             kind: kind,
                             status: permissions.statuses[kind],
                             onRequest: { Task { await permissions.request(kind) } },
                             onOpenSettings: { permissions.openSettings(for: kind) }
                         )
+                        .settingsRow()
                     }
                 }
+                about
             }
         }
         .task { await permissions.refresh() }
     }
 
-    @ViewBuilder private var startup: some View {
-        SwitchRow(title: "Open MacNKeys at login", detail: unavailableReason, isOn: opensAtLogin)
-            .disabled(unavailableReason != nil)
-
-        if loginItem.status == .requiresApproval {
-            HStack {
-                ProblemText(message: "macOS is waiting for you to allow this in Login Items.")
-                Spacer()
-                Button("Open Login Items…", action: loginItem.openSettings).buttonStyle(.theme(.secondary, small: true))
-            }
+    private var about: some View {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        return HStack(spacing: Theme.Space.s) {
+            BrandMark(foreground: Theme.textDim).frame(width: 26, height: 26)
+            Text(["Mac n Keys", version].compactMap { $0 }.joined(separator: " "))
+                .font(Typography.label)
+                .foregroundColor(Theme.textDim)
         }
-        if let message = loginItem.errorMessage {
-            ProblemText(message: message, isError: true)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var startup: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s) {
+            SwitchRow(title: "Open Mac n Keys at login", detail: unavailableReason, isOn: opensAtLogin)
+                .disabled(unavailableReason != nil)
+
+            if loginItem.status == .requiresApproval {
+                HStack {
+                    ProblemText(message: "macOS is waiting for you to allow this in Login Items.")
+                    Spacer()
+                    Button("Open Login Items…", action: loginItem.openSettings).buttonStyle(.theme(.secondary, small: true))
+                }
+            }
+            if let message = loginItem.errorMessage {
+                ProblemText(message: message, isError: true)
+            }
         }
     }
 
     private var config: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Theme.Space.xs) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Config file").font(.system(size: 13.5, weight: .medium)).foregroundColor(Theme.text)
+                Text("Config file").font(Typography.body).foregroundColor(Theme.text)
                 Text(appState.configPath.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "Not available")
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(Typography.code)
                     .foregroundColor(Theme.textDim)
                     .textSelection(.enabled)
                 HelpText("Edits made to it elsewhere are picked up automatically.")
             }
-            Spacer(minLength: 8)
-            Group {
-                Button("Show in Finder", action: model.revealConfig).disabled(appState.configPath == nil)
-                Button("Reload") { appState.reloadConfig() }
-            }
-            .buttonStyle(.theme(.secondary, small: true))
+            Spacer(minLength: Theme.Space.s)
+            Button { appState.reloadConfig() } label: { Image(systemName: "arrow.clockwise") }
+                .buttonStyle(.theme(.ghost, small: true))
+                .help("Reload")
+                .accessibilityLabel("Reload config file")
+            Button("Show in Finder", action: model.revealConfig)
+                .buttonStyle(.theme(.secondary, small: true))
+                .disabled(appState.configPath == nil)
         }
     }
 
@@ -92,6 +110,12 @@ struct SettingsPage: View {
     }
 }
 
+private extension View {
+    func settingsRow() -> some View {
+        padding(.horizontal, 14).padding(.vertical, Theme.Space.m)
+    }
+}
+
 private struct PermissionRow: View {
     let kind: PermissionKind
     let status: PermissionStatus?
@@ -99,29 +123,40 @@ private struct PermissionRow: View {
     let onOpenSettings: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(kind.title).font(.system(size: 13.5, weight: .medium)).foregroundColor(Theme.text)
+        HStack(spacing: Theme.Space.m) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(kind.title).font(Typography.body).foregroundColor(Theme.text)
                 HelpText(kind.purpose)
-                HStack(spacing: 5) {
-                    Image(systemName: symbolName).foregroundColor(color).accessibilityHidden(true)
-                    Text(statusText).foregroundColor(Theme.text)
-                }
-                .font(.system(size: 12, weight: .medium))
-                if kind == .inputMonitoring, status != .granted {
-                    HelpText("macOS may ask you to reopen MacNKeys after allowing this.")
+                if kind == .inputMonitoring, status == .denied || status == .notRequested {
+                    HelpText("macOS may ask you to reopen Mac n Keys after allowing this.")
                 }
             }
-            Spacer(minLength: 8)
-            Group {
-                if status != .granted {
-                    Button("Allow…", action: onRequest).accessibilityLabel("Allow \(kind.title)")
-                }
-                Button("Open Settings", action: onOpenSettings).accessibilityLabel("Open Settings for \(kind.title)")
+            Spacer(minLength: Theme.Space.s)
+            HStack(spacing: 5) {
+                Image(systemName: symbolName).font(.system(size: 11)).foregroundColor(color).accessibilityHidden(true)
+                Text(statusText).font(Typography.caption).foregroundColor(Theme.textDim)
             }
-            .buttonStyle(.theme(.secondary, small: true))
+            action
         }
         .accessibilityElement(children: .contain)
+    }
+
+    /// macOS only shows its prompt once, except for Accessibility. After that, only System Settings can help.
+    @ViewBuilder private var action: some View {
+        if status == .granted {
+            Button(action: onOpenSettings) { Image(systemName: "arrow.up.forward.app") }
+                .buttonStyle(.theme(.ghost, small: true))
+                .help("Open System Settings")
+                .accessibilityLabel("Open Settings for \(kind.title)")
+        } else if status == .notRequested || kind == .accessibility {
+            Button("Allow…", action: onRequest)
+                .buttonStyle(.theme(.secondary, small: true))
+                .accessibilityLabel("Allow \(kind.title)")
+        } else {
+            Button("Open Settings", action: onOpenSettings)
+                .buttonStyle(.theme(.secondary, small: true))
+                .accessibilityLabel("Open Settings for \(kind.title)")
+        }
     }
 
     private var statusText: String {

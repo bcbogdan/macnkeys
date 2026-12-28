@@ -11,7 +11,6 @@ extension AppModel {
             text: shortcutText,
             registrationFailures: appState.hotkeyRegistrationFailures,
             configWarnings: appState.configWarnings,
-            isAccessibilityGranted: appState.isAccessibilityPermissionGranted,
             isAppMissing: apps.isMissing
         )
     }
@@ -21,6 +20,8 @@ extension AppModel {
     }
 
     func dropHiddenShortcuts() {
+        // The editor may move to or from its row, and its old view only disappears once it has faded out.
+        shortcutEditor?.recorder.send(.stop)
         shortcutSelection.keep(only: visibleShortcuts.map(\.id))
     }
 

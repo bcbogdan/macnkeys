@@ -11,8 +11,8 @@ public struct RemapRow: Identifiable, Equatable, Sendable {
     public var remap: KeyRemap
     public var fromParts: [String]
     public var to: String
-    /// The keyboard it applies to, and what is special about it.
-    public var detail: String
+    /// The keyboard, unless it applies to all, and what is special about it.
+    public var detail: String?
     public var spoken: String
     public var problems: [Problem]
 
@@ -47,19 +47,19 @@ public struct RemapRow: Identifiable, Equatable, Sendable {
                 }
             }
 
-            var details = [remap.device.displayName(among: deviceStates.map(\.device))]
+            var details = remap.device == .all ? [] : [remap.device.displayName(among: deviceStates.map(\.device))]
             if remap.layer == .media {
-                details.append("as media key")
+                details.append("As media key")
             }
             if remap.isCombo {
-                details.append("while held")
+                details.append("While held")
             }
 
             return RemapRow(
                 remap: remap,
                 fromParts: RemapText.parts(of: remap.from),
                 to: remap.to.displayName,
-                detail: details.joined(separator: " · "),
+                detail: details.isEmpty ? nil : details.joined(separator: " · "),
                 spoken: "\(RemapText.spokenTrigger(remap.from)) to \(remap.to.displayName)",
                 problems: problems
             )

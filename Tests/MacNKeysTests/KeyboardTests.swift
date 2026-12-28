@@ -17,6 +17,11 @@ final class KeyboardTests: XCTestCase {
         harness = nil
     }
 
+    func testTheListHasTheKeyboardWhenTheWindowOpens() {
+        XCTAssertFalse(harness.window.firstResponder is NSText)
+        XCTAssertIdentical(harness.window.undoManager, model.undoManager)
+    }
+
     func testArrowsSelectAndReturnEdits() {
         harness.press(kVK_DownArrow, [.function, .numericPad])
         harness.press(kVK_DownArrow, [.function, .numericPad])

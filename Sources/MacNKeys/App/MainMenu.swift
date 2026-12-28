@@ -18,16 +18,16 @@ enum MainMenu {
 
         let mainMenu = NSMenu()
         mainMenu.items = [
-            submenu("MacNKeys", [
-                item("About MacNKeys", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+            submenu("Mac n Keys", [
+                item("About Mac n Keys", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
                 .separator(),
                 ActionMenuItem("Settings…", key: ",") { show(.settings) },
                 .separator(),
-                item("Hide MacNKeys", #selector(NSApplication.hide(_:)), "h"),
+                item("Hide Mac n Keys", #selector(NSApplication.hide(_:)), "h"),
                 item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
                 item("Show All", #selector(NSApplication.unhideAllApplications(_:))),
                 .separator(),
-                item("Quit MacNKeys", #selector(NSApplication.terminate(_:)), "q")
+                item("Quit Mac n Keys", #selector(NSApplication.terminate(_:)), "q")
             ]),
             submenu("File", [
                 ActionMenuItem(

@@ -3,8 +3,12 @@ import Foundation
 public struct ShortcutRow: Identifiable, Equatable {
     public var id: String { rule.id }
     public var rule: ShortcutRule
+    /// Says what happens, on its own: "Open Slack".
     public var title: String
-    public var detail: String
+    /// Enough next to the icon: "Slack".
+    public var name: String
+    /// Whatever makes it different from a plain shortcut.
+    public var note: String?
     public var keyParts: [String]
     public var spokenKeys: String
     public var warnings: [String]
@@ -24,7 +28,6 @@ public struct ShortcutList {
         text: ShortcutText,
         registrationFailures: [HotkeyRegistrationFailure] = [],
         configWarnings: [ConfigWarning] = [],
-        isAccessibilityGranted: Bool = true,
         isAppMissing: (String) -> Bool = { _ in false }
     ) {
         let conflicts = ShortcutConflictDetector.conflicts(in: rules)
@@ -46,14 +49,12 @@ public struct ShortcutList {
             if case .openApp(let bundleID, _) = rule.action, isAppMissing(bundleID) {
                 warnings.append("The app is not installed (\(bundleID)).")
             }
-            if case .window = rule.action, rule.enabled, !isAccessibilityGranted {
-                warnings.append("Needs the Accessibility permission.")
-            }
 
             return ShortcutRow(
                 rule: rule,
                 title: text.title(for: rule.action),
-                detail: text.detail(for: rule),
+                name: text.name(for: rule.action),
+                note: text.note(for: rule),
                 keyParts: KeyboardLayoutLabels.parts(for: rule.keys),
                 spokenKeys: KeyChordText.spoken(rule.keys),
                 warnings: warnings
@@ -84,7 +85,7 @@ public struct ShortcutList {
         case .global(let apps), .app(let apps): scopeApps = apps
         }
 
-        var parts = [row.title, row.category.title, row.detail, row.spokenKeys] + scopeApps + scopeApps.map(appName)
+        var parts = [row.title, row.category.title, row.note ?? "", row.spokenKeys] + scopeApps + scopeApps.map(appName)
         switch row.rule.action {
         case .openApp(let bundleID, _): parts.append(bundleID)
         case .openURL(let url, _): parts.append(url)

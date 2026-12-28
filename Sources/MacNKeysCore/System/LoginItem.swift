@@ -26,7 +26,7 @@ public final class MainAppLoginItem: LoginItemControlling {
 
     public var status: LoginItemStatus {
         guard isAppBundle else {
-            return .unavailable("Only available when MacNKeys runs as an installed app.")
+            return .unavailable("Only available when Mac n Keys runs as an installed app.")
         }
 
         switch SMAppService.mainApp.status {

@@ -14,25 +14,28 @@ struct Notice<Actions: View>: View {
     @ViewBuilder var actions: Actions
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: Theme.Space.m) {
             Image(systemName: symbolName)
+                .font(.system(size: 14))
                 .foregroundColor(color)
+                .frame(width: Theme.Size.rowIcon)
                 .accessibilityLabel(kind == .info ? "Note" : "Warning")
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundColor(Theme.text)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(Typography.body).foregroundColor(Theme.text)
                 if let message {
-                    Text(message).font(.system(size: 12)).foregroundColor(Theme.text.opacity(0.8)).textSelection(.enabled)
+                    Text(message).font(Typography.caption).foregroundColor(Theme.textDim).textSelection(.enabled)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            HStack(spacing: 6) { actions }.buttonStyle(.theme(.secondary, small: true))
+            HStack(spacing: Theme.Space.s) { actions }.buttonStyle(.theme(.secondary, small: true))
         }
-        .padding(.vertical, 12)
+        .padding(.vertical, 10)
         .padding(.horizontal, 14)
-        .card(fill, border: border)
+        .tone(fill, radius: Theme.Radius.surface)
+        .transition(.opacity)
         .accessibilityElement(children: .contain)
     }
 
@@ -40,27 +43,23 @@ struct Notice<Actions: View>: View {
         switch kind {
         case .info: return "pause.circle.fill"
         case .warning: return "exclamationmark.triangle.fill"
-        case .error: return "xmark.octagon.fill"
+        case .error: return "exclamationmark.octagon.fill"
         }
     }
 
     private var color: Color {
-        kind == .error ? Theme.danger : Theme.accent
+        switch kind {
+        case .info: return Theme.textDim
+        case .warning: return Theme.warning
+        case .error: return Theme.danger
+        }
     }
 
     private var fill: Color {
         switch kind {
-        case .info: return Theme.panel
-        case .warning: return Theme.accentTint
-        case .error: return Theme.dangerDim.opacity(0.5)
-        }
-    }
-
-    private var border: Color {
-        switch kind {
-        case .info: return Theme.border
-        case .warning: return Theme.accentDim
-        case .error: return Theme.dangerDim
+        case .info: return Theme.surface
+        case .warning: return Theme.warningTint
+        case .error: return Theme.dangerTint
         }
     }
 }
@@ -72,12 +71,12 @@ struct ProblemText: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Image(systemName: isError ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
-                .font(.system(size: 10.5))
+            Image(systemName: isError ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
+                .font(.system(size: 10))
                 .accessibilityLabel(isError ? "Error" : "Warning")
             Text(message).fixedSize(horizontal: false, vertical: true)
         }
-        .font(.system(size: 12))
-        .foregroundColor(isError ? Theme.danger : Theme.accent)
+        .font(Typography.caption)
+        .foregroundColor(isError ? Theme.danger : Theme.warning)
     }
 }

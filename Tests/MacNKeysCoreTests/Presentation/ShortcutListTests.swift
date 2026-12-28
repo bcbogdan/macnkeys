@@ -53,14 +53,23 @@ final class ShortcutListTests: XCTestCase {
         XCTAssertEqual(found("shift cmd v"), ["clip"])
     }
 
-    func testDetailNamesTheKindAndOnlyALimitedScope() {
-        XCTAssertEqual(text.detail(for: .fixture()), "Launch application")
+    func testNoteOnlyNamesWhatIsSpecial() {
+        XCTAssertNil(text.note(for: .fixture()))
+        XCTAssertEqual(text.note(for: .fixture(scope: .app(apps: ["a"]), action: .window(.leftHalf))), "Only in Alpha")
         XCTAssertEqual(
-            text.detail(for: .fixture(scope: .app(apps: ["a"]), action: .window(.leftHalf))),
-            "Window action · Only in Alpha"
+            text.note(for: .fixture(
+                scope: .global(exceptApps: ["a"]), action: .openApp(bundleId: "com.linear", hideIfFrontmost: true)
+            )),
+            "Except Alpha · Hides if in front"
         )
-        XCTAssertEqual(text.detail(for: .fixture(action: .openURL("raycast://a/b"))), "Raycast command")
-        XCTAssertEqual(text.detail(for: .fixture(action: .openURL("https://a.b"))), "Open link")
+        XCTAssertEqual(text.note(for: .fixture(action: .openURL("https://a.b", activates: false))), "In background")
+    }
+
+    func testNamesLeaveOutWhatTheIconSays() {
+        XCTAssertEqual(text.name(for: .openApp(bundleId: "com.linear")), "Linear")
+        XCTAssertEqual(text.name(for: .window(.leftHalf)), "Left half")
+        XCTAssertEqual(text.name(for: .openURL("raycast://extensions/raycast/x/clipboard-history")), "Clipboard History")
+        XCTAssertEqual(text.name(for: .openURL("https://example.com/a")), "Open example.com/a")
     }
 
     func testLongKeyNamesBecomeSymbols() throws {
@@ -97,11 +106,10 @@ final class ShortcutListTests: XCTestCase {
             text: text,
             registrationFailures: [HotkeyRegistrationFailure(keyChord: try KeyChord("cmd+1"), message: "-9878")],
             configWarnings: [ConfigWarning(shortcutID: "bare", message: "blocks typing")],
-            isAccessibilityGranted: false,
             isAppMissing: { $0 == "gone" }
         )
 
-        XCTAssertEqual(list.rows.map(\.warnings.count), [0, 2, 2, 1])
+        XCTAssertEqual(list.rows.map(\.warnings.count), [0, 2, 1, 1])
         XCTAssertTrue(list.rows[1].warnings[0].contains("Never runs"))
         XCTAssertFalse(list.rows[2].warnings.joined().contains("-9878"))
         XCTAssertEqual(list.rows[3].warnings, ["blocks typing"])
@@ -114,10 +122,9 @@ final class ShortcutListTests: XCTestCase {
     }
 
     func testEveryWindowActionIsOfferedOnce() {
-        let offered = WindowActionGroup.common + WindowActionGroup.more
-
-        XCTAssertEqual(offered.count, WindowAction.allCases.count)
-        XCTAssertEqual(Set(offered), Set(WindowAction.allCases))
+        XCTAssertEqual(WindowAction.pickerOrder.count, WindowAction.allCases.count)
+        XCTAssertEqual(Set(WindowAction.pickerOrder), Set(WindowAction.allCases))
+        XCTAssertEqual(WindowAction.allCases.count % WindowAction.pickerColumns, 0, "The last row has a gap")
     }
 
     func testAppPickerListsRunningAppsOnceAndSearchesBoth() {

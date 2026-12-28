@@ -1,78 +1,144 @@
 import MacNKeysCore
 import SwiftUI
 
+/// Both keys side by side, then the details. Keys are picked from a list, because Fn, Caps Lock and media keys cannot be
+/// recorded reliably.
 struct RemapEditorView: View {
+    private enum Side {
+        case from
+        case to
+    }
+
     @ObservedObject var editor: RemapEditor
     @ObservedObject var model: AppModel
     @ObservedObject var appState: MacNKeysAppState
     @ObservedObject var controller: RemapController
+    let isBelowRow: Bool
 
-    init(editor: RemapEditor, model: AppModel) {
+    @State private var choosing: Side?
+    @State private var query = ""
+
+    init(editor: RemapEditor, model: AppModel, isBelowRow: Bool) {
         self.editor = editor
         self.model = model
+        self.isBelowRow = isBelowRow
         appState = model.appState
         controller = model.remapController
     }
 
     var body: some View {
-        Panel(title: title) {
-            RemapKeyField(
-                label: editor.draft.isSwap ? "First key" : "Key",
-                selection: $editor.draft.from,
-                keys: editor.draft.sourceKeys
-            )
+        EditorDrawer(title: title, showsTitle: !isBelowRow) {
+            HStack(spacing: Theme.Space.m) {
+                RemapKeyWell(
+                    label: editor.draft.isSwap ? "First key" : "Key",
+                    modifiers: KeyModifier.displayOrder.filter(editor.draft.modifiers.contains).map(\.symbol),
+                    key: editor.draft.from,
+                    isChoosing: choosing == .from
+                ) { toggle(.from) }
+                Image(systemName: editor.draft.isSwap ? "arrow.left.arrow.right" : "arrow.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(Theme.textDim)
+                    .accessibilityHidden(true)
+                RemapKeyWell(label: destinationLabel, key: editor.draft.to, isChoosing: choosing == .to) { toggle(.to) }
+            }
 
-            if !editor.draft.isSwap {
-                Field(label: "Held together with (optional)") {
-                    HStack(spacing: 5) {
-                        ForEach(KeyModifier.displayOrder, id: \.self, content: modifier)
+            if let choosing {
+                keyList(for: choosing)
+            }
+
+            VStack(spacing: Theme.Space.s) {
+                if !editor.draft.isSwap {
+                    option("Held together with") {
+                        HStack(spacing: Theme.Space.xs) {
+                            ForEach(KeyModifier.displayOrder, id: \.self, content: modifier)
+                        }
                     }
+                }
+                option("Keyboard") { keyboardMenu }
+                if editor.draft.canUseMediaLayer, !editor.draft.isSwap {
+                    SwitchRow(title: "Replace what the key does as a media key", isOn: $editor.draft.isMediaLayer)
                 }
             }
 
-            RemapKeyField(label: destinationLabel, selection: $editor.draft.to, keys: editor.draft.destinationKeys)
             if editor.draft.isCombo {
                 HelpText("The combo acts as the chosen modifier while you hold it. This needs the Accessibility permission.")
             }
-
-            Field(label: "Keyboard") {
-                Menu {
-                    Picker("Keyboard", selection: $editor.draft.device) {
-                        ForEach(keyboards, id: \.self) { selector in
-                            Text(name(of: selector)).tag(selector)
-                        }
-                    }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                } label: {
-                    HStack(spacing: 8) {
-                        Text(name(of: editor.draft.device))
-                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .bold))
-                    }
-                }
-                .menuStyle(.button)
-                .menuIndicator(.hidden)
-                .buttonStyle(.theme(.secondary, small: true))
-                .fixedSize()
-                .disabled(editor.draft.isCombo)
-            }
-
-            if editor.draft.canUseMediaLayer, !editor.draft.isSwap {
-                SwitchRow(title: "Replace what the key does as a media key", isOn: $editor.draft.isMediaLayer)
-            }
-
             ForEach(editor.issues(in: appState.remaps), id: \.message) { issue in
                 ProblemText(message: issue.message, isError: issue.blocksSaving)
             }
 
-            PanelActions(
+            EditorActions(
                 hint: editor.isDirty && editor.draft.remaps().isEmpty ? "Choose both keys." : nil,
                 saveTitle: editor.original == nil ? (editor.isNewSwap ? "Create swap" : "Create remap") : "Save changes",
                 canSave: editor.canSave(in: appState.remaps) && appState.canEditConfig,
+                onDelete: editor.original.map { original in { model.deleteRemaps(ids: [original.id]) } },
+                canDelete: appState.canEditConfig,
                 onCancel: model.cancelRemapEditor,
                 onSave: model.saveRemapEditor
             )
         }
+    }
+
+    private func option<Control: View>(_ label: String, @ViewBuilder control: () -> Control) -> some View {
+        HStack {
+            Text(label).font(Typography.body).foregroundColor(Theme.text)
+            Spacer(minLength: Theme.Space.s)
+            control()
+        }
+        .frame(minHeight: Theme.Size.smallControl)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
+    }
+
+    private var keyboardMenu: some View {
+        Menu {
+            Picker("Keyboard", selection: $editor.draft.device) {
+                ForEach(keyboards, id: \.self) { selector in
+                    Text(name(of: selector)).tag(selector)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HStack(spacing: Theme.Space.s) {
+                Text(name(of: editor.draft.device))
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .bold))
+            }
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.theme(.secondary, small: true))
+        .fixedSize()
+        .disabled(editor.draft.isCombo)
+    }
+
+    private func toggle(_ side: Side) {
+        query = ""
+        choosing = choosing == side ? nil : side
+    }
+
+    private func keyList(for side: Side) -> some View {
+        let keys = side == .from ? editor.draft.sourceKeys : editor.draft.destinationKeys
+        return SearchableList(
+            prompt: "Search keys…",
+            sections: RemapKeySection.sections(of: keys, matching: query).map { section in
+                .init(title: section.category.title, items: section.keys.map {
+                    .init(id: $0.key.rawValue, title: $0.displayName)
+                })
+            },
+            query: $query,
+            focusesOnAppear: true,
+            current: (side == .from ? editor.draft.from : editor.draft.to)?.rawValue,
+            onChoose: { name in
+                switch side {
+                case .from: editor.draft.from = RemapKey(rawValue: name)
+                case .to: editor.draft.to = RemapKey(rawValue: name)
+                }
+                choosing = nil
+            },
+            onCancel: { choosing = nil }
+        )
+        .id(side)
     }
 
     private var title: String {
@@ -96,7 +162,7 @@ struct RemapEditorView: View {
         return Button {
             editor.draft.modifiers.formSymmetricDifference([modifier])
         } label: {
-            Keycap(label: modifier.symbol, isOn: isOn)
+            Keycap(label: modifier.symbol, look: isOn ? .pressed : .normal)
         }
         .buttonStyle(.plain)
         .help(modifier.displayName)
@@ -117,55 +183,32 @@ struct RemapEditorView: View {
     }
 }
 
-/// Keys are picked from a list, because Fn, Caps Lock and media keys cannot be recorded reliably.
-private struct RemapKeyField: View {
+private struct RemapKeyWell: View {
     let label: String
-    @Binding var selection: RemapKey?
-    let keys: [RemapKeyDefinition]
-
-    @State private var isChoosing = false
-    @State private var query = ""
+    var modifiers: [String] = []
+    let key: RemapKey?
+    let isChoosing: Bool
+    let onClick: () -> Void
 
     var body: some View {
-        Field(label: label) {
-            HStack(spacing: 10) {
-                if let selection {
-                    Keycap(label: selection.displayName)
-                } else {
-                    Text("No key chosen yet").font(.system(size: 12.5)).foregroundColor(Theme.textDim)
-                }
-                Spacer(minLength: 0)
-                Button(isChoosing ? "Done" : selection == nil ? "Choose…" : "Change…") { isChoosing.toggle() }
-                    .buttonStyle(.theme(.secondary, small: true))
-                    .accessibilityLabel("\(isChoosing ? "Close list for" : "Choose") \(label)")
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 44)
-            .card(Theme.raised, radius: Theme.controlRadius)
-
-            if isChoosing {
-                SearchableList(
-                    prompt: "Search keys…",
-                    sections: RemapKeySection.sections(of: keys, matching: query).map { section in
-                        .init(title: section.category.title, items: section.keys.map {
-                            .init(id: $0.key.rawValue, title: $0.displayName)
-                        })
-                    },
-                    query: $query,
-                    focusesOnAppear: true,
-                    current: selection?.rawValue,
-                    onChoose: { name in
-                        selection = RemapKey(rawValue: name)
-                        close()
-                    },
-                    onCancel: close
+        Button(action: onClick) {
+            VStack(spacing: 10) {
+                Text(label).font(Typography.label).foregroundColor(Theme.text)
+                Keycaps(
+                    parts: modifiers + [key?.displayName ?? " "], height: Theme.Size.largeKeycap, look: key == nil ? .empty : .normal
                 )
+                Text(key == nil ? "Click to choose" : "Click to change")
+                    .font(Typography.caption)
+                    .foregroundColor(Theme.textDim)
             }
+            .frame(maxWidth: .infinity)
+            .frame(height: Theme.Size.keyWell)
+            .tone(Theme.well)
+            .focusOutline(isChoosing)
+            .contentShape(Rectangle())
         }
-    }
-
-    private func close() {
-        isChoosing = false
-        query = ""
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(isChoosing ? "Close list for" : "Choose") \(label)")
+        .accessibilityValue(key?.displayName ?? "No key chosen yet")
     }
 }
