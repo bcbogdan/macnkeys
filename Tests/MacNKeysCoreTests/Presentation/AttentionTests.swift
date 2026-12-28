@@ -1,0 +1,64 @@
+import XCTest
+@testable import MacNKeysCore
+
+@MainActor
+final class AttentionTests: XCTestCase {
+    private let environment = FakeRemapEnvironment()
+    private let backend = FakeKeyMappingBackend()
+
+    func testNothingToReportForAHealthySetup() throws {
+        let (state, controller) = try make(remaps: [])
+        environment.isKarabinerRunning = true
+        controller.refresh()
+
+        XCTAssertEqual(AttentionItem.items(appState: state, remaps: controller), [])
+    }
+
+    func testKarabinerMattersOnlyWhileRemapsAreWanted() throws {
+        environment.isKarabinerRunning = true
+        let (state, controller) = try make(remaps: [RemapFixtures.remap("capsLock", "escape")])
+        XCTAssertEqual(AttentionItem.items(appState: state, remaps: controller).map(\.page), [.remaps])
+
+        controller.disableAll()
+        XCTAssertEqual(AttentionItem.items(appState: state, remaps: controller), [])
+    }
+
+    func testMissingPermissionsAreReportedWhenSomethingNeedsThem() throws {
+        backend.devices = [RemapFixtures.logitech]
+        environment.canRemapCharacters = false
+        let (state, controller) = try make(
+            remaps: [RemapFixtures.remap("nonUSBackslash", "graveAccent")],
+            shortcuts: [.fixture(action: .window(.maximize))]
+        )
+
+        XCTAssertEqual(
+            AttentionItem.items(appState: state, remaps: controller).map(\.page),
+            [.settings, .settings]
+        )
+    }
+
+    func testUnavailableShortcutIsReported() throws {
+        let hotkeys = RecordingHotkeyBackend()
+        hotkeys.rejected = [try KeyChord("option+l")]
+        let (state, controller) = try make(remaps: [], shortcuts: [.fixture()], hotkeys: hotkeys)
+
+        XCTAssertEqual(AttentionItem.items(appState: state, remaps: controller).map(\.page), [.shortcuts])
+    }
+
+    private func make(
+        remaps: [KeyRemap],
+        shortcuts: [ShortcutRule] = [],
+        hotkeys: RecordingHotkeyBackend? = nil
+    ) throws -> (MacNKeysAppState, RemapController) {
+        let store = ConfigFileStore(configURL: try makeScratchDirectory().appendingPathComponent("config.json"))
+        try store.save(MacNKeysConfig(version: 1, shortcuts: shortcuts, remaps: remaps))
+        let state = MacNKeysAppState(configStore: store, hotkeyRegistry: HotkeyRegistry(backend: hotkeys ?? RecordingHotkeyBackend()))
+        let controller = RemapController(
+            backend: backend, store: InMemorySnapshotStore(), comboBackend: FakeComboBackend(),
+            monitor: FakeKeyboardMonitor(), environment: environment,
+            preferences: InMemoryRemapPreferenceStore(), bootSessionID: "boot"
+        )
+        controller.start(remaps: remaps)
+        return (state, controller)
+    }
+}

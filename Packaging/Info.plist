@@ -5,17 +5,17 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Mackeys</string>
+	<string>MacNKeys</string>
 	<key>CFBundleExecutable</key>
-	<string>Mackeys</string>
+	<string>MacNKeys</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.bcbogdan.mackeys</string>
+	<string>com.bcbogdan.macnkeys</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Mackeys</string>
+	<string>MacNKeys</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -29,7 +29,7 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Mackeys controls Spotify playback and volume when you press a Spotify shortcut.</string>
+	<string>MacNKeys controls Spotify playback and volume when you press a Spotify shortcut.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSPrincipalClass</key>

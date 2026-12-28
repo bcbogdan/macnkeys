@@ -3,14 +3,16 @@ set -euo pipefail
 
 usage() {
     cat <<'EOF'
-Usage: Scripts/install-app [--user | --destination DIR] [--quit] [--skip-build]
+Usage: Scripts/install-app [--user | --destination DIR] [--quit] [--remove-old] [--skip-build]
 
-Builds Mackeys and installs it in /Applications. Does not launch it.
+Builds MacNKeys and installs it in /Applications. Does not launch it.
 
   --user             Install in ~/Applications.
   --destination DIR  Install in DIR.
-  --quit             Quit Mackeys if it is running. Without this, a running Mackeys is an error.
-  --skip-build       Install the existing dist/Mackeys.app.
+  --quit             Quit MacNKeys and Mackeys, its old version, if they are running.
+                     Without this, either one running is an error.
+  --remove-old       Delete Mackeys.app from the same directory after installing.
+  --skip-build       Install the existing dist/MacNKeys.app.
 
 See Scripts/build-app --help for signing options.
 EOF
@@ -21,18 +23,25 @@ fail() {
     exit 1
 }
 
+# MacNKeys used to be called Mackeys. Both together would register the same shortcuts.
+app_names=(MacNKeys Mackeys)
+old_bundle_id=com.bcbogdan.mackeys
+
 running_pids() {
-    pgrep -x -U "$(id -u)" Mackeys || true
+    pgrep -x -U "$(id -u)" "$1" || true
 }
 
 require_not_running() {
-    [[ -z "$(running_pids)" ]] || fail "Mackeys is running. Quit it first, or pass --quit."
+    local name
+    for name in "${app_names[@]}"; do
+        [[ -z "$(running_pids "$name")" ]] || fail "$name is running. Quit it first, or pass --quit."
+    done
 }
 
 # Asks the app to quit instead of killing it, because it undoes its key mappings on the way out.
 quit_running() {
-    local pid
-    for pid in $(running_pids); do
+    local name=$1 pid
+    for pid in $(running_pids "$name"); do
         osascript -l JavaScript - "$pid" >/dev/null <<'EOF'
 ObjC.import("AppKit")
 function run([pid]) {
@@ -43,14 +52,27 @@ EOF
     done
 
     for _ in {1..50}; do
-        [[ -n "$(running_pids)" ]] || return 0
+        [[ -n "$(running_pids "$name")" ]] || return 0
         sleep 0.2
     done
-    fail "Mackeys did not quit within 10 seconds. Nothing was installed."
+    fail "$name did not quit within 10 seconds. Nothing was installed."
 }
 
 bundle_id() {
     plutil -extract CFBundleIdentifier raw -o - "$1/Contents/Info.plist"
+}
+
+handle_old_app() {
+    local old="$destination/Mackeys.app"
+    [[ -d "$old" && ! -L "$old" ]] || return 0
+    [[ "$(bundle_id "$old")" == "$old_bundle_id" ]] || return 0
+
+    if $remove_old; then
+        rm -rf "$old"
+        echo "Deleted $old"
+    else
+        echo "The old version is still in $old. Do not run both. Pass --remove-old to delete it."
+    fi
 }
 
 # Puts the previous version back unless the new one made it into place.
@@ -67,6 +89,7 @@ cleanup() {
 
 destination=/Applications
 quit=false
+remove_old=false
 build=true
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -77,6 +100,7 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         --quit) quit=true ;;
+        --remove-old) remove_old=true ;;
         --skip-build) build=false ;;
         -h | --help) usage; exit 0 ;;
         *) usage >&2; exit 64 ;;
@@ -89,13 +113,13 @@ $quit || require_not_running
 mkdir -p "$destination"
 destination=$(cd "$destination" && pwd)
 [[ -w "$destination" ]] || fail "$destination is not writable. Try --user."
-target="$destination/Mackeys.app"
+target="$destination/MacNKeys.app"
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 if $build; then
     Scripts/build-app
 fi
-source=dist/Mackeys.app
+source=dist/MacNKeys.app
 [[ -d "$source" ]] || fail "$PWD/$source does not exist. Run without --skip-build."
 
 if [[ -L "$target" || -e "$target" ]]; then
@@ -105,7 +129,7 @@ if [[ -L "$target" || -e "$target" ]]; then
 fi
 
 # Staged inside the destination, so both moves below are renames on one volume.
-staging=$(mktemp -d "$destination/.mackeys-install.XXXXXX")
+staging=$(mktemp -d "$destination/.macnkeys-install.XXXXXX")
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -114,7 +138,9 @@ ditto "$source" "$staging/new.app"
 codesign --verify --strict "$staging/new.app"
 
 if $quit; then
-    quit_running
+    for name in "${app_names[@]}"; do
+        quit_running "$name"
+    done
 else
     require_not_running
 fi
@@ -124,3 +150,4 @@ if [[ -e "$target" ]]; then
 fi
 mv "$staging/new.app" "$target"
 echo "Installed $target"
+handle_old_app
