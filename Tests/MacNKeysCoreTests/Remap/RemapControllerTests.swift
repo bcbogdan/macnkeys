@@ -200,7 +200,6 @@ final class RemapControllerTests: XCTestCase {
         let controller = makeController()
         controller.start(remaps: [caps, RemapFixtures.remap("nonUSBackslash", "graveAccent")])
 
-        // The built-in ISO keyboard already types a grave accent there, so only the ANSI one needs permission.
         XCTAssertEqual(controller.deviceStates.map(\.status), [
             .needsInputMonitoring(applied: 1, withheld: 1), .needsInputMonitoring(applied: 1, withheld: 1)
         ])
