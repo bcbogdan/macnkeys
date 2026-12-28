@@ -1,0 +1,153 @@
+#!/bin/bash
+set -euo pipefail
+
+usage() {
+    cat <<'EOF'
+Usage: Scripts/install-app [--user | --destination DIR] [--quit] [--remove-old] [--skip-build]
+
+Builds MacNKeys and installs it in /Applications. Does not launch it.
+
+  --user             Install in ~/Applications.
+  --destination DIR  Install in DIR.
+  --quit             Quit MacNKeys and Mackeys, its old version, if they are running.
+                     Without this, either one running is an error.
+  --remove-old       Delete Mackeys.app from the same directory after installing.
+  --skip-build       Install the existing dist/MacNKeys.app.
+
+See Scripts/build-app --help for signing options.
+EOF
+}
+
+fail() {
+    echo "error: $*" >&2
+    exit 1
+}
+
+# MacNKeys used to be called Mackeys. Both together would register the same shortcuts.
+app_names=(MacNKeys Mackeys)
+old_bundle_id=com.bcbogdan.mackeys
+
+running_pids() {
+    pgrep -x -U "$(id -u)" "$1" || true
+}
+
+require_not_running() {
+    local name
+    for name in "${app_names[@]}"; do
+        [[ -z "$(running_pids "$name")" ]] || fail "$name is running. Quit it first, or pass --quit."
+    done
+}
+
+# Asks the app to quit instead of killing it, because it undoes its key mappings on the way out.
+quit_running() {
+    local name=$1 pid
+    for pid in $(running_pids "$name"); do
+        osascript -l JavaScript - "$pid" >/dev/null <<'EOF'
+ObjC.import("AppKit")
+function run([pid]) {
+    const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(pid))
+    if (!app.isNil()) app.terminate
+}
+EOF
+    done
+
+    for _ in {1..50}; do
+        [[ -n "$(running_pids "$name")" ]] || return 0
+        sleep 0.2
+    done
+    fail "$name did not quit within 10 seconds. Nothing was installed."
+}
+
+bundle_id() {
+    plutil -extract CFBundleIdentifier raw -o - "$1/Contents/Info.plist"
+}
+
+handle_old_app() {
+    local old="$destination/Mackeys.app"
+    [[ -d "$old" && ! -L "$old" ]] || return 0
+    [[ "$(bundle_id "$old")" == "$old_bundle_id" ]] || return 0
+
+    if $remove_old; then
+        rm -rf "$old"
+        echo "Deleted $old"
+    else
+        echo "The old version is still in $old. Do not run both. Pass --remove-old to delete it."
+    fi
+}
+
+# Puts the previous version back unless the new one made it into place.
+cleanup() {
+    if [[ -e "$staging/previous.app" && ! -e "$target" ]]; then
+        if ! mv "$staging/previous.app" "$target"; then
+            echo "error: Could not put the previous version back. It is in $staging/previous.app" >&2
+            return
+        fi
+        echo "Restored the previous version." >&2
+    fi
+    rm -rf "$staging"
+}
+
+destination=/Applications
+quit=false
+remove_old=false
+build=true
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --user) destination="$HOME/Applications" ;;
+        --destination)
+            [[ -n "${2:-}" ]] || fail "--destination needs a directory."
+            destination=$2
+            shift
+            ;;
+        --quit) quit=true ;;
+        --remove-old) remove_old=true ;;
+        --skip-build) build=false ;;
+        -h | --help) usage; exit 0 ;;
+        *) usage >&2; exit 64 ;;
+    esac
+    shift
+done
+
+$quit || require_not_running
+
+mkdir -p "$destination"
+destination=$(cd "$destination" && pwd)
+[[ -w "$destination" ]] || fail "$destination is not writable. Try --user."
+target="$destination/MacNKeys.app"
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+if $build; then
+    Scripts/build-app
+fi
+source=dist/MacNKeys.app
+[[ -d "$source" ]] || fail "$PWD/$source does not exist. Run without --skip-build."
+
+if [[ -L "$target" || -e "$target" ]]; then
+    [[ -d "$target" && ! -L "$target" ]] || fail "$target is not an app bundle. Move it away first."
+    installed_id=$(bundle_id "$target") || fail "$target has no bundle identifier. Move it away first."
+    [[ "$installed_id" == "$(bundle_id "$source")" ]] || fail "$target is a different app ($installed_id). Move it away first."
+fi
+
+# Staged inside the destination, so both moves below are renames on one volume.
+staging=$(mktemp -d "$destination/.macnkeys-install.XXXXXX")
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+ditto "$source" "$staging/new.app"
+codesign --verify --strict "$staging/new.app"
+
+if $quit; then
+    for name in "${app_names[@]}"; do
+        quit_running "$name"
+    done
+else
+    require_not_running
+fi
+
+if [[ -e "$target" ]]; then
+    mv "$target" "$staging/previous.app"
+fi
+mv "$staging/new.app" "$target"
+echo "Installed $target"
+handle_old_app

@@ -3,23 +3,27 @@
 import PackageDescription
 
 let package = Package(
-    name: "Mackeys",
+    name: "MacNKeys",
     platforms: [
         .macOS(.v13)
     ],
     products: [
-        .executable(name: "Mackeys", targets: ["Mackeys"]),
-        .library(name: "MackeysCore", targets: ["MackeysCore"])
+        .executable(name: "MacNKeys", targets: ["MacNKeys"]),
+        .library(name: "MacNKeysCore", targets: ["MacNKeysCore"])
     ],
     targets: [
-        .target(name: "MackeysCore"),
+        .target(name: "MacNKeysCore"),
         .executableTarget(
-            name: "Mackeys",
-            dependencies: ["MackeysCore"]
+            name: "MacNKeys",
+            dependencies: ["MacNKeysCore"]
         ),
         .testTarget(
-            name: "MackeysCoreTests",
-            dependencies: ["MackeysCore"]
+            name: "MacNKeysCoreTests",
+            dependencies: ["MacNKeysCore"]
+        ),
+        .testTarget(
+            name: "MacNKeysTests",
+            dependencies: ["MacNKeys", "MacNKeysCore"]
         )
     ]
 )

@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Shortkeys — shortcut manager</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Manrope:wght@400;500;600;700&display=swap');
+
+:root{
+  --bg:#0F1115;
+  --panel:#171A21;
+  --panel-2:#1C1F28;
+  --keycap-top:#2B303B;
+  --keycap:#20242D;
+  --border:#2A2E38;
+  --border-soft:#22252E;
+  --text:#E9E7DE;
+  --text-dim:#8B8D97;
+  --text-faint:#5C5F6B;
+  --accent:#F2A93B;
+  --accent-dim:#5C4826;
+  --accent-glow:rgba(242,169,59,0.22);
+  --danger:#E2574C;
+  --danger-dim:#4A2320;
+  --ok:#5CC98A;
+  --font-mono:'JetBrains Mono', monospace;
+  --font-sans:'Manrope', sans-serif;
+  --radius:10px;
+}
+
+*{ box-sizing:border-box; }
+
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font-family:var(--font-sans);
+  padding:40px 20px 80px;
+  min-height:100vh;
+}
+
+.app{
+  max-width:760px;
+  margin:0 auto;
+}
+
+/* ---------- header ---------- */
+.header{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:16px;
+  margin-bottom:28px;
+}
+.header h1{
+  font-size:22px;
+  font-weight:700;
+  margin:0 0 4px;
+  letter-spacing:-0.01em;
+}
+.header p{
+  margin:0;
+  color:var(--text-dim);
+  font-size:13.5px;
+}
+.btn{
+  font-family:var(--font-sans);
+  font-size:13.5px;
+  font-weight:600;
+  border-radius:8px;
+  border:1px solid var(--border);
+  background:var(--panel-2);
+  color:var(--text);
+  padding:10px 16px;
+  cursor:pointer;
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  white-space:nowrap;
+  transition:border-color .15s, background .15s;
+}
+.btn:hover{ border-color:var(--border-soft); background:#21252f; }
+.btn.primary{
+  background:var(--accent);
+  color:#241A05;
+  border-color:var(--accent);
+}
+.btn.primary:hover{ background:#f5b654; }
+.btn.ghost{
+  background:transparent;
+  border-color:transparent;
+  color:var(--text-dim);
+  padding:8px 10px;
+}
+.btn.ghost:hover{ color:var(--text); background:var(--panel-2); }
+.btn.danger-ghost{ color:var(--danger); }
+.btn.danger-ghost:hover{ background:var(--danger-dim); }
+
+/* ---------- controls row ---------- */
+.controls{
+  display:flex;
+  gap:10px;
+  margin-bottom:18px;
+  flex-wrap:wrap;
+}
+.search{
+  flex:1;
+  min-width:180px;
+  position:relative;
+}
+.search input{
+  width:100%;
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:8px;
+  color:var(--text);
+  font-family:var(--font-sans);
+  font-size:13.5px;
+  padding:10px 12px 10px 34px;
+}
+.search input::placeholder{ color:var(--text-faint); }
+.search input:focus{ outline:none; border-color:var(--accent-dim); }
+.search svg{
+  position:absolute; left:11px; top:50%; transform:translateY(-50%);
+  width:15px; height:15px; stroke:var(--text-faint);
+}
+
+.tabs{
+  display:flex;
+  gap:6px;
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:8px;
+  padding:4px;
+}
+.tab{
+  border:none;
+  background:transparent;
+  color:var(--text-dim);
+  font-family:var(--font-sans);
+  font-size:12.5px;
+  font-weight:600;
+  padding:6px 12px;
+  border-radius:6px;
+  cursor:pointer;
+  white-space:nowrap;
+}
+.tab.active{ background:var(--keycap-top); color:var(--text); }
+.tab:hover:not(.active){ color:var(--text); }
+
+/* ---------- shortcut list ---------- */
+.list{
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+.row{
+  display:flex;
+  align-items:center;
+  gap:14px;
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:12px 14px;
+  transition:opacity .15s;
+}
+.row.disabled{ opacity:0.55; }
+.row.disabled .keycap{ filter:grayscale(1); opacity:0.7; }
+
+.combo{
+  display:flex;
+  gap:4px;
+  flex-shrink:0;
+  min-width:118px;
+}
+.keycap{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width:30px;
+  height:28px;
+  padding:0 7px;
+  background:linear-gradient(to bottom, var(--keycap-top), var(--keycap));
+  border:1px solid var(--border);
+  border-bottom:2.5px solid #101217;
+  border-radius:6px;
+  font-family:var(--font-mono);
+  font-size:12px;
+  font-weight:500;
+  color:var(--text-dim);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,0.04);
+}
+.row:not(.disabled) .keycap{ color:var(--text); }
+
+.meta{
+  flex:1;
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+}
+.meta .action-title{
+  font-size:14px;
+  font-weight:600;
+  color:var(--text);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.meta .action-sub{
+  font-size:12px;
+  color:var(--text-dim);
+  display:flex;
+  align-items:center;
+  gap:5px;
+}
+.cat-icon{ width:13px; height:13px; flex-shrink:0; }
+.cat-icon.apps{ stroke:#7FA8E0; }
+.cat-icon.window{ stroke:#8FCB9B; }
+.cat-icon.macro{ stroke:#D591D8; }
+
+.row-actions{
+  display:flex;
+  align-items:center;
+  gap:2px;
+  flex-shrink:0;
+}
+
+.switch{
+  position:relative;
+  width:36px;
+  height:20px;
+  flex-shrink:0;
+  margin-left:4px;
+}
+.switch input{ display:none; }
+.switch .track{
+  position:absolute; inset:0;
+  background:var(--keycap);
+  border:1px solid var(--border);
+  border-radius:20px;
+  cursor:pointer;
+  transition:background .15s, border-color .15s;
+}
+.switch .thumb{
+  position:absolute;
+  top:2px; left:2px;
+  width:14px; height:14px;
+  border-radius:50%;
+  background:var(--text-faint);
+  transition:transform .15s, background .15s;
+}
+.switch input:checked + .track{ background:var(--accent-dim); border-color:var(--accent-dim); }
+.switch input:checked + .track .thumb{ transform:translateX(16px); background:var(--accent); box-shadow:0 0 6px var(--accent-glow); }
+
+.empty{
+  text-align:center;
+  padding:50px 20px;
+  color:var(--text-faint);
+  font-size:13.5px;
+  border:1px dashed var(--border);
+  border-radius:var(--radius);
+}
+
+/* ---------- panel (create/edit) ---------- */
+.panel-wrap{
+  overflow:hidden;
+  max-height:0;
+  transition:max-height .25s ease;
+  margin-bottom:0;
+}
+.panel-wrap.open{ max-height:900px; margin-bottom:18px; }
+.panel{
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:18px;
+  margin-top:2px;
+}
+.panel h3{
+  margin:0 0 14px;
+  font-size:14px;
+  font-weight:700;
+}
+.field{ margin-bottom:14px; }
+.field label{
+  display:block;
+  font-size:12px;
+  font-weight:600;
+  color:var(--text-dim);
+  margin-bottom:6px;
+}
+.field input[type=text]{
+  width:100%;
+  background:var(--panel-2);
+  border:1px solid var(--border);
+  border-radius:8px;
+  color:var(--text);
+  font-family:var(--font-sans);
+  font-size:13.5px;
+  padding:9px 11px;
+}
+.field input[type=text]:focus{ outline:none; border-color:var(--accent-dim); }
+
+.record-box{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  background:var(--panel-2);
+  border:1px dashed var(--border);
+  border-radius:8px;
+  padding:10px 12px;
+  min-height:50px;
+}
+.record-box.recording{ border-color:var(--accent-dim); border-style:solid; }
+.record-combo{ display:flex; gap:5px; flex-wrap:wrap; flex:1; }
+.record-hint{ font-size:12.5px; color:var(--text-faint); }
+.record-btn{
+  border:none;
+  background:var(--keycap-top);
+  color:var(--text-dim);
+  border-radius:7px;
+  width:32px; height:32px;
+  cursor:pointer;
+  display:flex; align-items:center; justify-content:center;
+  flex-shrink:0;
+}
+.record-btn.on{ background:var(--danger-dim); color:var(--danger); }
+.record-btn svg{ width:14px; height:14px; }
+
+.segmented{
+  display:flex;
+  gap:6px;
+  background:var(--panel-2);
+  border:1px solid var(--border);
+  border-radius:8px;
+  padding:4px;
+}
+.segmented button{
+  flex:1;
+  border:none;
+  background:transparent;
+  color:var(--text-dim);
+  font-family:var(--font-sans);
+  font-size:12.5px;
+  font-weight:600;
+  padding:8px 6px;
+  border-radius:6px;
+  cursor:pointer;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+}
+.segmented button.active{ background:var(--keycap-top); color:var(--text); }
+.segmented button svg{ width:14px; height:14px; }
+
+.win-grid{
+  display:grid;
+  grid-template-columns:repeat(3, 1fr);
+  gap:8px;
+}
+.win-opt{
+  border:1px solid var(--border);
+  background:var(--panel-2);
+  border-radius:8px;
+  padding:10px 6px 8px;
+  cursor:pointer;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:6px;
+}
+.win-opt.active{ border-color:var(--accent-dim); background:#221c10; }
+.win-opt span{ font-size:11px; color:var(--text-dim); font-weight:600; }
+.win-opt.active span{ color:var(--accent); }
+.win-opt svg{ width:38px; height:26px; }
+.win-opt rect.frame{ fill:none; stroke:var(--border-soft); stroke-width:1.5; }
+.win-opt rect.fill{ fill:var(--text-faint); }
+.win-opt.active rect.fill{ fill:var(--accent); }
+
+.panel-actions{
+  display:flex;
+  justify-content:flex-end;
+  gap:8px;
+  margin-top:16px;
+  padding-top:14px;
+  border-top:1px solid var(--border-soft);
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="header">
+    <div>
+      <h1>Shortkeys</h1>
+      <p>Every shortcut on this machine, in one place.</p>
+    </div>
+    <button class="btn primary" id="newBtn">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      New shortcut
+    </button>
+  </div>
+
+  <div class="panel-wrap" id="panelWrap">
+    <div class="panel" id="panel"></div>
+  </div>
+
+  <div class="controls">
+    <div class="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      <input type="text" id="searchInput" placeholder="Search shortcuts…">
+    </div>
+    <div class="tabs" id="tabs"></div>
+  </div>
+
+  <div class="list" id="list"></div>
+
+</div>
+
+<script>
+const ICONS = {
+  app: '<svg class="cat-icon apps" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="12" r="2.5"/></svg>',
+  window: '<svg class="cat-icon window" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>',
+  macro: '<svg class="cat-icon macro" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L4 14h6l-1 7 9-11h-6l1-7z"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>',
+  record: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="6"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="1"/></svg>'
+};
+
+const WINDOW_ACTIONS = [
+  { id:'maximize',    label:'Maximize',    rect:[2,2,20,16] },
+  { id:'left-half',   label:'Left half',   rect:[2,2,10,16] },
+  { id:'right-half',  label:'Right half',  rect:[12,2,10,16] },
+  { id:'top-half',    label:'Top half',    rect:[2,2,20,8]  },
+  { id:'bottom-half', label:'Bottom half', rect:[2,10,20,8] },
+  { id:'center',      label:'Center',      rect:[6,5,12,10] }
+];
+
+let shortcuts = [
+  { id:1, keys:['⌘','⇧','A'], type:'app', enabled:true, action:{ appName:'Arc' } },
+  { id:2, keys:['⌥','Space'], type:'app', enabled:true, action:{ appName:'Raycast' } },
+  { id:3, keys:['⌘','⌥','←'], type:'window', enabled:true, action:{ windowAction:'left-half' } },
+  { id:4, keys:['⌘','⌥','→'], type:'window', enabled:true, action:{ windowAction:'right-half' } },
+  { id:5, keys:['⌘','⌥','↑'], type:'window', enabled:false, action:{ windowAction:'maximize' } },
+  { id:6, keys:['⌘','⇧','M'], type:'macro', enabled:true, action:{ macroName:'Start meeting', steps:'Open Zoom, mute mic, open notes' } },
+  { id:7, keys:['⌘','⇧','S'], type:'macro', enabled:true, action:{ macroName:'Screenshot & share', steps:'Capture screen, copy to clipboard, open Slack' } },
+  { id:8, keys:['F13'], type:'app', enabled:false, action:{ appName:'Terminal' } }
+];
+let nextId = 9;
+
+let filter = 'all';
+let search = '';
+let editingId = null;
+let formType = 'app';
+let formKeys = [];
+let recording = false;
+let formWindowAction = 'maximize';
+
+const TAB_DEFS = [
+  { id:'all', label:'All' },
+  { id:'app', label:'Apps' },
+  { id:'window', label:'Window' },
+  { id:'macro', label:'Macros' }
+];
+
+function actionTitle(sc){
+  if(sc.type === 'app') return 'Open ' + (sc.action.appName || 'app');
+  if(sc.type === 'window') {
+    const w = WINDOW_ACTIONS.find(w => w.id === sc.action.windowAction);
+    return w ? w.label + ' window' : 'Window action';
+  }
+  return sc.action.macroName || 'Run macro';
+}
+function actionSub(sc){
+  if(sc.type === 'app') return 'Launch application';
+  if(sc.type === 'window') return 'Window action';
+  return sc.action.steps || 'Macro';
+}
+
+function renderTabs(){
+  const counts = { all: shortcuts.length };
+  TAB_DEFS.slice(1).forEach(t => counts[t.id] = shortcuts.filter(s => s.type === t.id).length);
+  document.getElementById('tabs').innerHTML = TAB_DEFS.map(t =>
+    `<button class="tab ${filter===t.id?'active':''}" data-tab="${t.id}">${t.label} (${counts[t.id]})</button>`
+  ).join('');
+  document.querySelectorAll('.tab').forEach(b => b.onclick = () => { filter = b.dataset.tab; render(); });
+}
+
+function renderList(){
+  let items = shortcuts.filter(s => filter === 'all' || s.type === filter);
+  if(search.trim()){
+    const q = search.trim().toLowerCase();
+    items = items.filter(s => actionTitle(s).toLowerCase().includes(q) || s.keys.join('+').toLowerCase().includes(q));
+  }
+  const list = document.getElementById('list');
+  if(items.length === 0){
+    list.innerHTML = `<div class="empty">No shortcuts match. Try a different search, or create one.</div>`;
+    return;
+  }
+  list.innerHTML = items.map(sc => `
+    <div class="row ${sc.enabled ? '' : 'disabled'}" data-id="${sc.id}">
+      <div class="combo">${sc.keys.map(k => `<span class="keycap">${k}</span>`).join('')}</div>
+      <div class="meta">
+        <div class="action-title">${actionTitle(sc)}</div>
+        <div class="action-sub">${ICONS[sc.type]}<span>${actionSub(sc)}</span></div>
+      </div>
+      <div class="row-actions">
+        <button class="btn ghost edit-btn" title="Edit" data-id="${sc.id}">${ICONS.edit}</button>
+        <button class="btn ghost danger-ghost del-btn" title="Delete" data-id="${sc.id}">${ICONS.trash}</button>
+        <label class="switch">
+          <input type="checkbox" class="toggle-input" data-id="${sc.id}" ${sc.enabled ? 'checked' : ''}>
+          <span class="track"><span class="thumb"></span></span>
+        </label>
+      </div>
+    </div>
+  `).join('');
+
+  list.querySelectorAll('.toggle-input').forEach(el => el.onchange = () => {
+    const s = shortcuts.find(s => s.id == el.dataset.id);
+    s.enabled = el.checked;
+    render();
+  });
+  list.querySelectorAll('.del-btn').forEach(el => el.onclick = () => {
+    shortcuts = shortcuts.filter(s => s.id != el.dataset.id);
+    render();
+  });
+  list.querySelectorAll('.edit-btn').forEach(el => el.onclick = () => openPanel(Number(el.dataset.id)));
+}
+
+function winIconSvg(rect, active){
+  const [x,y,w,h] = rect;
+  return `<svg viewBox="0 0 24 20"><rect class="frame" x="1" y="1" width="22" height="18" rx="2"/><rect class="fill" x="${x}" y="${y}" width="${w}" height="${h}" rx="1"/></svg>`;
+}
+
+function renderPanel(){
+  const editing = shortcuts.find(s => s.id === editingId);
+  const isNew = editingId === null;
+
+  const comboHtml = formKeys.length
+    ? formKeys.map(k => `<span class="keycap">${k}</span>`).join('')
+    : `<span class="record-hint">${recording ? 'Press your key combo…' : 'No keys recorded yet'}</span>`;
+
+  document.getElementById('panel').innerHTML = `
+    <h3>${isNew ? 'New shortcut' : 'Edit shortcut'}</h3>
+
+    <div class="field">
+      <label>Key combo</label>
+      <div class="record-box ${recording ? 'recording' : ''}">
+        <div class="record-combo">${comboHtml}</div>
+        <button class="record-btn ${recording ? 'on' : ''}" id="recordBtn" type="button">${recording ? ICONS.stop : ICONS.record}</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Action type</label>
+      <div class="segmented" id="typeSeg">
+        <button data-type="app" class="${formType==='app'?'active':''}">${ICONS.app} App</button>
+        <button data-type="window" class="${formType==='window'?'active':''}">${ICONS.window} Window</button>
+        <button data-type="macro" class="${formType==='macro'?'active':''}">${ICONS.macro} Macro</button>
+      </div>
+    </div>
+
+    ${formType === 'app' ? `
+      <div class="field">
+        <label>App name</label>
+        <input type="text" id="appNameInput" placeholder="e.g. Arc, Slack, Terminal" value="${editing && editing.type==='app' ? editing.action.appName : ''}">
+      </div>
+    ` : ''}
+
+    ${formType === 'window' ? `
+      <div class="field">
+        <label>Placement</label>
+        <div class="win-grid" id="winGrid">
+          ${WINDOW_ACTIONS.map(w => `
+            <div class="win-opt ${formWindowAction===w.id?'active':''}" data-win="${w.id}">
+              ${winIconSvg(w.rect)}
+              <span>${w.label}</span>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    ` : ''}
+
+    ${formType === 'macro' ? `
+      <div class="field">
+        <label>Macro name</label>
+        <input type="text" id="macroNameInput" placeholder="e.g. Start meeting" value="${editing && editing.type==='macro' ? editing.action.macroName : ''}">
+      </div>
+      <div class="field">
+        <label>Steps (comma separated)</label>
+        <input type="text" id="macroStepsInput" placeholder="Open Zoom, mute mic, open notes" value="${editing && editing.type==='macro' ? editing.action.steps : ''}">
+      </div>
+    ` : ''}
+
+    <div class="panel-actions">
+      <button class="btn ghost" id="cancelBtn">Cancel</button>
+      <button class="btn primary" id="saveBtn">${isNew ? 'Create shortcut' : 'Save changes'}</button>
+    </div>
+  `;
+
+  document.getElementById('recordBtn').onclick = () => { recording ? stopRecording() : startRecording(); };
+  document.querySelectorAll('#typeSeg button').forEach(b => b.onclick = () => { formType = b.dataset.type; renderPanel(); });
+  document.querySelectorAll('.win-opt').forEach(el => el.onclick = () => { formWindowAction = el.dataset.win; renderPanel(); });
+  document.getElementById('cancelBtn').onclick = closePanel;
+  document.getElementById('saveBtn').onclick = saveShortcut;
+}
+
+function keyDisplay(e){
+  if(e.key === ' ') return 'Space';
+  if(e.key === 'ArrowLeft') return '←';
+  if(e.key === 'ArrowRight') return '→';
+  if(e.key === 'ArrowUp') return '↑';
+  if(e.key === 'ArrowDown') return '↓';
+  if(e.key === 'Escape') return 'Esc';
+  if(e.key.length === 1) return e.key.toUpperCase();
+  return e.key;
+}
+function isModifier(e){
+  return ['Control','Alt','Shift','Meta'].includes(e.key);
+}
+function modSymbol(e){
+  if(e.key === 'Meta') return '⌘';
+  if(e.key === 'Alt') return '⌥';
+  if(e.key === 'Shift') return '⇧';
+  if(e.key === 'Control') return '⌃';
+}
+
+function onRecordKeydown(e){
+  e.preventDefault();
+  if(isModifier(e)) return;
+  const combo = [];
+  if(e.ctrlKey) combo.push('⌃');
+  if(e.altKey) combo.push('⌥');
+  if(e.shiftKey) combo.push('⇧');
+  if(e.metaKey) combo.push('⌘');
+  const main = keyDisplay(e);
+  if(!combo.includes(main)) combo.push(main);
+  formKeys = combo;
+  stopRecording();
+}
+
+function startRecording(){
+  recording = true;
+  formKeys = [];
+  document.addEventListener('keydown', onRecordKeydown, true);
+  renderPanel();
+}
+function stopRecording(){
+  recording = false;
+  document.removeEventListener('keydown', onRecordKeydown, true);
+  renderPanel();
+}
+
+function openPanel(id){
+  editingId = id === undefined ? null : id;
+  const editing = shortcuts.find(s => s.id === editingId);
+  formType = editing ? editing.type : 'app';
+  formKeys = editing ? [...editing.keys] : [];
+  formWindowAction = editing && editing.type === 'window' ? editing.action.windowAction : 'maximize';
+  document.getElementById('panelWrap').classList.add('open');
+  renderPanel();
+}
+function closePanel(){
+  stopRecording();
+  editingId = null;
+  formKeys = [];
+  document.getElementById('panelWrap').classList.remove('open');
+}
+
+function saveShortcut(){
+  if(formKeys.length === 0){
+    alert('Record a key combo first.');
+    return;
+  }
+  let action = {};
+  if(formType === 'app'){
+    const v = document.getElementById('appNameInput').value.trim();
+    if(!v){ alert('Enter an app name.'); return; }
+    action = { appName: v };
+  } else if(formType === 'window'){
+    action = { windowAction: formWindowAction };
+  } else {
+    const name = document.getElementById('macroNameInput').value.trim();
+    const steps = document.getElementById('macroStepsInput').value.trim();
+    if(!name){ alert('Enter a macro name.'); return; }
+    action = { macroName: name, steps: steps };
+  }
+
+  if(editingId === null){
+    shortcuts.push({ id: nextId++, keys: formKeys, type: formType, enabled: true, action });
+  } else {
+    const s = shortcuts.find(s => s.id === editingId);
+    s.keys = formKeys; s.type = formType; s.action = action;
+  }
+  closePanel();
+  render();
+}
+
+document.getElementById('newBtn').onclick = () => openPanel(null);
+document.getElementById('searchInput').oninput = (e) => { search = e.target.value; renderList(); };
+
+function render(){
+  renderTabs();
+  renderList();
+}
+render();
+</script>
+</body>
+</html>
