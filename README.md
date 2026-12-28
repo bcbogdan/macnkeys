@@ -1,4 +1,8 @@
-# Mac n Keys
+<p align="center">
+  <img src="docs/brand/app-icon.png" alt="" width="128" height="128">
+</p>
+
+<h1 align="center">Mac n Keys</h1>
 
 A macOS 13+ menu bar app that binds global or per-app keyboard shortcuts to actions: open an app or URL, arrange windows, control Spotify, take screenshots. It also remaps keys, such as Caps Lock to Escape.
 
@@ -163,6 +167,8 @@ swift test
 Scripts/build-app                                     # uses .build/packaging, separate from the builds above
 Scripts/generate-icon Packaging/MacNKeysIcon.icns     # after replacing Packaging/Brand/AppIcon.png
 ```
+
+The logo above is `docs/brand/app-icon.png`, the 256 px image from that icon.
 
 ### Releasing
 
