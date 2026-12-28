@@ -202,7 +202,7 @@ final class RemapControllerTests: XCTestCase {
 
         // The built-in ISO keyboard already types a grave accent there, so only the ANSI one needs permission.
         XCTAssertEqual(controller.deviceStates.map(\.status), [
-            .applied(count: 1), .needsInputMonitoring(applied: 1, withheld: 1)
+            .needsInputMonitoring(applied: 1, withheld: 1), .needsInputMonitoring(applied: 1, withheld: 1)
         ])
     }
 

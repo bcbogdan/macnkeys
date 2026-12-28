@@ -190,7 +190,7 @@ public struct KarabinerImporter: Sendable {
         }
 
         /// Karabiner types through a virtual keyboard. When that is ANSI, both ISO-specific keys behave as on an
-        /// ANSI keyboard, which macOS does not do for a real ISO keyboard.
+        /// ANSI keyboard, which macOS does not do for an external ISO keyboard.
         private mutating func addVirtualKeyboard(_ keyboard: JSONObject) {
             guard keyboard["keyboard_type_v2"] as? String == "ansi" else {
                 return
@@ -206,7 +206,7 @@ public struct KarabinerImporter: Sendable {
             if !corrected.isEmpty {
                 result.notes.append(
                     "Karabiner's virtual keyboard is set to ANSI. Rules that map a key to itself keep that behaviour "
-                        + "on ISO keyboards and do nothing on others."
+                        + "on external ISO keyboards and do nothing on others."
                 )
             }
         }

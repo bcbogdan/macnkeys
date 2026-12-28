@@ -36,7 +36,7 @@ final class KarabinerImporterTests: XCTestCase {
 
         XCTAssertEqual(mappings(RemapFixtures.builtIn()), [
             mapping("capsLock", "escape"), mapping("rightCommand", "leftControl"),
-            mapping("fn", "leftControl"), mapping("graveAccent", "nonUSBackslash")
+            mapping("nonUSBackslash", "graveAccent"), mapping("fn", "leftControl")
         ])
         XCTAssertEqual(mappings(RemapFixtures.logitech), [
             mapping("capsLock", "escape"), mapping("rightCommand", "leftControl"),

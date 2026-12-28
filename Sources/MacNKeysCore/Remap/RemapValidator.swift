@@ -148,7 +148,7 @@ public struct RemapValidator: Sendable {
         return issues
     }
 
-    /// These two do something on ISO keyboards, where the key's HID usage and the character it types differ.
+    /// These two do something on external ISO keyboards, where the key's HID usage and the character it types differ.
     private static func isLayoutCorrection(_ remap: KeyRemap) -> Bool {
         remap.from.key == .graveAccent || remap.from.key == .nonUSBackslash
     }

@@ -81,8 +81,10 @@ public struct RemapResolver: Sendable {
         return usesStandardFunctionKeys ? nil : usage
     }
 
+    /// macOS swaps these two usages after remapping on external ISO keyboards. Built-in ones already send
+    /// the usage of the character on the key, so swapping there would make both keys type the same character.
     private func destination(_ usage: HIDUsage, on device: KeyboardDevice) -> HIDUsage {
-        guard device.layout == .iso else {
+        guard device.layout == .iso, !device.isBuiltIn else {
             return usage
         }
 

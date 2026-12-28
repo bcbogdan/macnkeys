@@ -39,19 +39,18 @@ final class RemapResolverTests: XCTestCase {
         XCTAssertEqual(resolve(rules, RemapFixtures.logitech).mappings, [])
     }
 
-    func testGraveAccentIsCorrectedForISOKeyboards() {
+    func testGraveAccentIsCorrectedOnlyForExternalISOKeyboards() {
         let rules = [
             remap("nonUSBackslash", "graveAccent", .all, .standard, nil),
             remap("graveAccent", "graveAccent", .all, .standard, nil)
         ]
-        XCTAssertEqual(
-            resolve(rules, RemapFixtures.builtIn(layout: .iso)).mappings,
-            [mapping("graveAccent", "nonUSBackslash")]
-        )
-        XCTAssertEqual(
-            resolve(rules, RemapFixtures.builtIn(layout: .ansi)).mappings,
-            [mapping("nonUSBackslash", "graveAccent")]
-        )
+        var externalISO = RemapFixtures.logitech
+        externalISO.layout = .iso
+        XCTAssertEqual(resolve(rules, externalISO).mappings, [mapping("graveAccent", "nonUSBackslash")])
+
+        for keyboard in [RemapFixtures.builtIn(layout: .iso), RemapFixtures.builtIn(layout: .ansi), RemapFixtures.logitech] {
+            XCTAssertEqual(resolve(rules, keyboard).mappings, [mapping("nonUSBackslash", "graveAccent")])
+        }
     }
 
     func testMediaLayerTargetsTheTranslatedKeyWhenTheDriverTranslates() {

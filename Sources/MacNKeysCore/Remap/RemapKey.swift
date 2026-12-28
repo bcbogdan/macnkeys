@@ -28,7 +28,8 @@ public struct HIDUsage: Hashable, Comparable, Sendable {
 /// `RemapValidator` instead of making the whole config unreadable.
 ///
 /// As a source, a key is a physical HID position. As a destination, it is what the key types:
-/// ISO Macs swap the two usages behind `graveAccent` and `nonUSBackslash`, and `RemapResolver` undoes that.
+/// on external ISO keyboards macOS swaps the two usages behind `graveAccent` and `nonUSBackslash`, and
+/// `RemapResolver` undoes that.
 public struct RemapKey: RawRepresentable, Hashable, Sendable {
     public var rawValue: String
 
