@@ -11,6 +11,7 @@ Environment:
   MACNKEYS_SIGN_IDENTITY  Signing identity (name or SHA-1), or "-" for ad hoc.
                          Default: the only Apple Development identity.
   MACNKEYS_SIGN_TIMEOUT   Seconds to wait for codesign. Default: 60.
+  MACNKEYS_SIGN_TIMESTAMP Set to "true" to add Apple's secure timestamp, which notarization needs.
   MACNKEYS_BUNDLE_ID      Bundle identifier. macOS treats each one as a separate app.
   MACNKEYS_VERSION        Version shown to users. Default: the one in Packaging/Info.plist.
   MACNKEYS_BUILD_NUMBER   Default: the number of commits.
@@ -48,7 +49,7 @@ signing_identity() {
 sign() {
     local identity=$1 bundle=$2 status=0
     perl -e 'alarm shift; exec { $ARGV[0] } @ARGV or die "exec: $!\n"' "$sign_timeout" \
-        codesign --force --sign "$identity" --options runtime --timestamp=none \
+        codesign --force --sign "$identity" --options runtime "$timestamp" \
         --entitlements Packaging/MacNKeys.entitlements "$bundle" || status=$?
 
     if [[ $status -eq 142 ]]; then
@@ -70,6 +71,10 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 sign_timeout=${MACNKEYS_SIGN_TIMEOUT:-60}
 [[ "$sign_timeout" =~ ^[1-9][0-9]*$ ]] || fail "MACNKEYS_SIGN_TIMEOUT must be a positive number of seconds."
 identity=$(signing_identity)
+timestamp=--timestamp=none
+if [[ "${MACNKEYS_SIGN_TIMESTAMP:-false}" == true ]]; then
+    timestamp=--timestamp
+fi
 
 plutil -lint Packaging/Info.plist Packaging/MacNKeys.entitlements
 
@@ -91,7 +96,7 @@ bundle="$staging/MacNKeys.app"
 info="$bundle/Contents/Info.plist"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
 cp "$products/MacNKeys" "$bundle/Contents/MacOS/MacNKeys"
-cp Packaging/AppIcon.icns "$bundle/Contents/Resources/AppIcon.icns"
+cp Packaging/MacNKeysIcon.icns "$bundle/Contents/Resources/MacNKeysIcon.icns"
 cp -R Packaging/Fonts "$bundle/Contents/Resources/Fonts"
 cp Packaging/Info.plist "$info"
 

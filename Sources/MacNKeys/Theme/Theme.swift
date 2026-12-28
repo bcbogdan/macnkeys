@@ -92,6 +92,13 @@ enum Theme {
         static let keyWell: CGFloat = 132
         static let editorSidebar: CGFloat = 236
         static let picker: CGFloat = 190
+        static let pickerMinimum: CGFloat = 110
+        static let pageMargin: CGFloat = 20
+        /// Enough for an open editor to be usable.
+        static let listMinimum: CGFloat = 200
+        static let noticeMinimum: CGFloat = 60
+        static let editorBar: CGFloat = 56
+        static let scrollFade: CGFloat = 12
     }
 
     enum Motion {

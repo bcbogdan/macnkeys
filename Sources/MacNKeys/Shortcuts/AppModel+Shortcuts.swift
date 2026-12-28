@@ -1,18 +1,41 @@
 import MacNKeysCore
 
+/// Everything the shortcut list is made from.
+struct ShortcutListInputs: Equatable {
+    let rules: [ShortcutRule]
+    let registrationFailures: [HotkeyRegistrationFailure]
+    let configWarnings: [ConfigWarning]
+    let appsRevision: Int
+    let keyboardLayoutID: String?
+}
+
 extension AppModel {
     var shortcutText: ShortcutText {
         ShortcutText(appName: apps.name(for:))
     }
 
+    /// Kept until its inputs change: every arrow key and every row on screen depends on it.
     var shortcutList: ShortcutList {
-        ShortcutList(
+        let inputs = ShortcutListInputs(
             rules: appState.shortcutRules,
-            text: shortcutText,
             registrationFailures: appState.hotkeyRegistrationFailures,
             configWarnings: appState.configWarnings,
+            appsRevision: apps.revision,
+            keyboardLayoutID: KeyboardLayoutLabels.layoutID
+        )
+        if let cachedShortcutList, cachedShortcutList.inputs == inputs {
+            return cachedShortcutList.list
+        }
+
+        let list = ShortcutList(
+            rules: inputs.rules,
+            text: shortcutText,
+            registrationFailures: inputs.registrationFailures,
+            configWarnings: inputs.configWarnings,
             isAppMissing: apps.isMissing
         )
+        cachedShortcutList = (inputs, list)
+        return list
     }
 
     var visibleShortcuts: [ShortcutRow] {

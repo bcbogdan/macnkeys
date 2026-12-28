@@ -66,7 +66,7 @@ struct RemapEditorView: View {
             ForEach(editor.issues(in: appState.remaps), id: \.message) { issue in
                 ProblemText(message: issue.message, isError: issue.blocksSaving)
             }
-
+        } actions: {
             EditorActions(
                 hint: editor.isDirty && editor.draft.remaps().isEmpty ? "Choose both keys." : nil,
                 saveTitle: editor.original == nil ? (editor.isNewSwap ? "Create swap" : "Create remap") : "Save changes",

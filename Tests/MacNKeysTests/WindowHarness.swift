@@ -83,20 +83,42 @@ final class WindowHarness {
         settle()
     }
 
+    struct Element {
+        let label: String
+        /// On the screen.
+        let frame: NSRect
+    }
+
     func accessibilityLabels() -> [String] {
+        accessibilityElements().map(\.label)
+    }
+
+    func accessibilityElements() -> [Element] {
         // What VoiceOver sets. SwiftUI only builds its accessibility tree when something asks for it.
-        let attribute = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
-        NSApp.accessibilitySetValue(true, forAttribute: attribute)
-        defer { NSApp.accessibilitySetValue(false, forAttribute: attribute) }
+        // Sent by name because the method is deprecated, although VoiceOver still uses it.
+        func enable(_ isEnabled: Bool) {
+            NSApp.perform(
+                NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: isEnabled, with: "AXEnhancedUserInterface"
+            )
+        }
+        enable(true)
+        defer { enable(false) }
         settle()
 
-        func collect(_ element: Any) -> [String] {
+        func collect(_ element: Any) -> [Element] {
             let element = element as AnyObject
             let label = element.accessibilityLabel?() ?? nil
             let children = element.accessibilityChildren?() ?? nil
-            return [label].compactMap { $0 } + (children ?? []).flatMap(collect)
+            let frame = element.accessibilityFrame?() ?? .zero
+            return [label].compactMap { $0.map { Element(label: $0, frame: frame) } } + (children ?? []).flatMap(collect)
         }
         return window.contentView.map(collect) ?? []
+    }
+
+    /// The list of the page, which is the largest thing that scrolls.
+    func list() throws -> NSScrollView {
+        let scrollViews = window.contentView?.descendants(NSScrollView.self) ?? []
+        return try XCTUnwrap(scrollViews.max { $0.frame.height < $1.frame.height })
     }
 
     func focusSearch() throws -> QueryTextField {
@@ -142,6 +164,10 @@ enum Fixtures {
 }
 
 private extension NSView {
+    func descendants<View: NSView>(_ type: View.Type) -> [View] {
+        subviews.flatMap { ($0 as? View).map { [$0] } ?? $0.descendants(type) }
+    }
+
     func firstDescendant<View: NSView>(_ type: View.Type) -> View? {
         for subview in subviews {
             if let match = subview as? View ?? subview.firstDescendant(type) {

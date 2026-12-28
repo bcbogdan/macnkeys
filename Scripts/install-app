@@ -26,6 +26,7 @@ fail() {
 # MacNKeys used to be called Mackeys. Both together would register the same shortcuts.
 app_names=(MacNKeys Mackeys)
 old_bundle_id=com.bcbogdan.mackeys
+lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
 running_pids() {
     pgrep -x -U "$(id -u)" "$1" || true
@@ -62,12 +63,19 @@ bundle_id() {
     plutil -extract CFBundleIdentifier raw -o - "$1/Contents/Info.plist"
 }
 
+# Otherwise Finder and the Dock may go on showing what they remember of the previous version.
+refresh_registration() {
+    touch "$target"
+    "$lsregister" -f "$target" || echo "warning: Could not refresh $target in Launch Services." >&2
+}
+
 handle_old_app() {
     local old="$destination/Mackeys.app"
     [[ -d "$old" && ! -L "$old" ]] || return 0
     [[ "$(bundle_id "$old")" == "$old_bundle_id" ]] || return 0
 
     if $remove_old; then
+        "$lsregister" -u "$old" || true
         rm -rf "$old"
         echo "Deleted $old"
     else
@@ -149,5 +157,6 @@ if [[ -e "$target" ]]; then
     mv "$target" "$staging/previous.app"
 fi
 mv "$staging/new.app" "$target"
+refresh_registration
 echo "Installed $target"
 handle_old_app

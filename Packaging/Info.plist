@@ -11,7 +11,7 @@
 	<key>CFBundleExecutable</key>
 	<string>MacNKeys</string>
 	<key>CFBundleIconFile</key>
-	<string>AppIcon</string>
+	<string>MacNKeysIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.bcbogdan.macnkeys</string>
 	<key>CFBundleInfoDictionaryVersion</key>

@@ -32,6 +32,7 @@ final class AppModel: ObservableObject {
     /// Waits for the user to confirm losing unsaved changes.
     @Published var discardRequest: DiscardRequest?
     @Published private(set) var searchRequests = 0
+    var cachedShortcutList: (inputs: ShortcutListInputs, list: ShortcutList)?
 
     init(
         appState: MacNKeysAppState,

@@ -16,34 +16,39 @@ struct PausedAppsPage: View {
         PageLayout(
             title: "Paused apps",
             subtitle: "All shortcuts are off while one of these apps is in front. Key remaps stay on.",
-            cursor: model.pausedAppSelection.cursor
+            model: model
         ) {
             Button { model.isAddingPausedApps = true } label: {
                 Label("Add app", systemImage: "plus")
             }
             .buttonStyle(.theme(.primary))
             .disabled(!appState.canEditConfig)
+        } notices: {
+            EmptyView()
         } content: {
-            VStack(spacing: Theme.Space.m) {
-                if model.isAddingPausedApps {
-                    Panel(title: "Pause shortcuts in") {
-                        AppPicker(
-                            apps: apps,
-                            excluded: Set(appState.pausedApps),
-                            focusesOnAppear: true,
-                            onChoose: { model.setPaused(true, inApps: [$0]) },
-                            onCancel: { model.isAddingPausedApps = false }
-                        )
-                    }
+            if model.isAddingPausedApps {
+                Panel(title: "Pause shortcuts in") {
+                    AppPicker(
+                        apps: apps,
+                        excluded: Set(appState.pausedApps),
+                        focusesOnAppear: true,
+                        onChoose: { model.setPaused(true, inApps: [$0]) },
+                        onCancel: { model.isAddingPausedApps = false }
+                    )
                 }
-                list
+                .layoutPriority(1)
             }
+            list
         }
     }
 
     @ViewBuilder private var list: some View {
         if !appState.pausedApps.isEmpty {
-            ListSurface {
+            ScrollingList(
+                rowCount: appState.pausedApps.count,
+                minHeight: Theme.Size.row * 2.5,
+                cursor: model.pausedAppSelection.cursor
+            ) {
                 ForEach(appState.pausedApps, id: \.self, content: row)
             }
             .motion(Theme.Motion.standard, value: appState.pausedApps)
@@ -74,7 +79,6 @@ struct PausedAppsPage: View {
             }
             .disabled(!appState.canEditConfig)
         }
-        .id(bundleID)
     }
 }
 

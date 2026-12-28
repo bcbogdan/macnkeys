@@ -4,6 +4,14 @@ A macOS 13+ menu bar app that binds global or per-app keyboard shortcuts to acti
 
 ## Install
 
+With Homebrew, on Apple silicon:
+
+```sh
+brew install --cask bcbogdan/tap/macnkeys
+```
+
+### From source
+
 Needs Xcode or its command line tools.
 
 ```sh
@@ -152,9 +160,20 @@ This clears all key mappings from every tool, not only Mac n Keys. Restarting th
 ```sh
 swift build
 swift test
-Scripts/build-app                                # uses .build/packaging, separate from the builds above
-Scripts/generate-icon Packaging/AppIcon.icns     # after replacing Packaging/Brand/AppIcon.png
+Scripts/build-app                                     # uses .build/packaging, separate from the builds above
+Scripts/generate-icon Packaging/MacNKeysIcon.icns     # after replacing Packaging/Brand/AppIcon.png
 ```
+
+### Releasing
+
+```sh
+Scripts/release 0.2.0             # test, sign and notarize into dist/release
+Scripts/release 0.2.0 --publish   # also tag, create the GitHub release and update the cask
+```
+
+Publish from a clean `main` that is pushed. The version comes from the command, not from `Info.plist`. One like `0.2.0-beta.1` becomes a GitHub pre-release, and the cask offers it to everyone. It needs a Developer ID Application certificate and a notarization login saved with `xcrun notarytool store-credentials macnkeys`. The cask in [homebrew-tap](https://github.com/bcbogdan/homebrew-tap) is generated from `Packaging/Homebrew/macnkeys.rb`, so change it here.
+
+Release builds and `Scripts/install-app` builds are signed differently, so macOS may ask for permissions again when you switch between them.
 
 Titles use [Fredoka](https://github.com/hafontia/Fredoka-One) from `Packaging/Fonts`, under the SIL Open Font License. Only the packaged app has it: tests and `swift run` fall back to the rounded system font.
 

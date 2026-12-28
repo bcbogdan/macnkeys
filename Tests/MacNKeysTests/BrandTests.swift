@@ -14,6 +14,25 @@ final class BrandTests: XCTestCase {
         XCTAssertEqual(paths, [BrandMarkArtwork.silhouetteData] + BrandMarkArtwork.inkData)
     }
 
+    /// The names in Info.plist, build-app and `Packaging` have to agree.
+    func testTheIconIsReadFromTheBundle() throws {
+        let packaging = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Packaging")
+        let app = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).app")
+        let resources = app.appendingPathComponent("Contents/Resources")
+        try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: app) }
+        try FileManager.default.copyItem(
+            at: packaging.appendingPathComponent("Info.plist"), to: app.appendingPathComponent("Contents/Info.plist")
+        )
+        try FileManager.default.copyItem(
+            at: packaging.appendingPathComponent("MacNKeysIcon.icns"),
+            to: resources.appendingPathComponent("MacNKeysIcon.icns")
+        )
+        XCTAssertNil(AppIcon.load(from: Bundle(for: Self.self)))
+        let icon = try XCTUnwrap(AppIcon.load(from: try XCTUnwrap(Bundle(url: app))))
+        XCTAssertEqual(icon.representations.map(\.pixelsWide).max(), 1024)
+    }
+
     func testBrandMarkColorsInkAndCutouts() throws {
         let opaque = try render(BrandMark(foreground: .black, cutout: .white))
         let keycap = try XCTUnwrap(opaque.colorAt(x: 340, y: 250))
@@ -28,11 +47,11 @@ final class BrandTests: XCTestCase {
 
     func testMenuBarIconIsADescribedTemplateInEveryState() throws {
         let icons: [StatusMenuModel.Icon] = [.normal, .paused, .attention]
-        let images = try icons.map { try XCTUnwrap($0.image(accessibilityDescription: "MacNKeys: Running")) }
+        let images = try icons.map { try XCTUnwrap($0.image(accessibilityDescription: "Mac n Keys: Running")) }
 
         for image in images {
             XCTAssertTrue(image.isTemplate)
-            XCTAssertEqual(image.accessibilityDescription, "MacNKeys: Running")
+            XCTAssertEqual(image.accessibilityDescription, "Mac n Keys: Running")
             XCTAssertLessThanOrEqual(image.size.height, 18)
         }
         XCTAssertEqual(Set(images.compactMap(\.tiffRepresentation)).count, icons.count)

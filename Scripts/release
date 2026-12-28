@@ -1,0 +1,138 @@
+#!/bin/bash
+set -euo pipefail
+
+usage() {
+    cat <<'EOF'
+Usage: Scripts/release VERSION [--publish]
+
+Tests, builds, signs and notarizes VERSION into dist/release.
+VERSION looks like 0.2.0, or 0.2.0-beta.1 for a GitHub pre-release.
+Apple receives the app for notarization. Nothing else leaves this Mac without --publish.
+
+  --publish   Also tag the commit, create the GitHub release and update the Homebrew cask.
+              Needs a clean main that matches origin/main.
+
+Environment:
+  MACNKEYS_SIGN_IDENTITY    Default: the only Developer ID Application identity.
+  MACNKEYS_NOTARY_PROFILE   Profile saved by `notarytool store-credentials`. Default: macnkeys.
+EOF
+}
+
+fail() {
+    echo "error: $*" >&2
+    exit 1
+}
+
+repo=bcbogdan/macnkeys
+tap=bcbogdan/homebrew-tap
+
+developer_id() {
+    local identities
+    identities=$(security find-identity -v -p codesigning | sed -n '/CSSMERR/d; /"Developer ID Application: /p')
+    [[ $(grep -c . <<<"$identities" || true) -eq 1 ]] ||
+        fail "Expected one Developer ID Application identity. Set MACNKEYS_SIGN_IDENTITY to choose one."
+    awk '{ print $2 }' <<<"$identities"
+}
+
+require_publishable() {
+    [[ "$(git branch --show-current)" == main ]] || fail "Publish from main."
+    # Untracked sources would be compiled into the app but missing from the tag.
+    [[ -z "$(git status --porcelain --untracked-files=no)" ]] || fail "There are uncommitted changes."
+    [[ -z "$(git ls-files --others --exclude-standard -- Package.swift Sources Tests Packaging Scripts)" ]] ||
+        fail "There are untracked files in the project."
+    git fetch --quiet --tags origin
+    [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || fail "main and origin/main differ."
+    ! git rev-parse --quiet --verify "refs/tags/$tag" >/dev/null || fail "$tag already exists."
+    gh auth status >/dev/null || fail "Sign in with gh auth login."
+    git ls-remote "git@github.com:$tap.git" >/dev/null || fail "Cannot reach $tap."
+}
+
+notarize() {
+    local archive=$1 result id status
+    result=$(xcrun notarytool submit "$archive" --keychain-profile "$notary_profile" \
+        --wait --timeout 2h --output-format json) || true
+    id=$(plutil -extract id raw -o - - <<<"$result" 2>/dev/null) || fail "Notarization failed: $result"
+    status=$(plutil -extract status raw -o - - <<<"$result" 2>/dev/null) || status=unknown
+    if [[ "$status" != Accepted ]]; then
+        xcrun notarytool log "$id" --keychain-profile "$notary_profile" >&2 || true
+        fail "Notarization of $id ended as: $status"
+    fi
+}
+
+update_tap() {
+    local checkout="$work/tap"
+    git clone --quiet "git@github.com:$tap.git" "$checkout"
+    mkdir -p "$checkout/Casks"
+    cp "$cask" "$checkout/Casks/macnkeys.rb"
+    git -C "$checkout" add Casks/macnkeys.rb
+    git -C "$checkout" commit --quiet -m "macnkeys $version"
+    git -C "$checkout" push --quiet origin HEAD
+}
+
+version=
+publish=false
+for argument in "$@"; do
+    case "$argument" in
+        -h | --help) usage; exit 0 ;;
+        --publish) publish=true ;;
+        -*) usage >&2; exit 64 ;;
+        *)
+            [[ -z "$version" ]] || { usage >&2; exit 64; }
+            version=$argument
+            ;;
+    esac
+done
+[[ -n "$version" ]] || { usage >&2; exit 64; }
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]] || fail "VERSION must look like 0.2.0 or 0.2.0-beta.1."
+tag="v$version"
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+if $publish; then
+    require_publishable
+fi
+
+identity=${MACNKEYS_SIGN_IDENTITY:-$(developer_id)}
+notary_profile=${MACNKEYS_NOTARY_PROFILE:-macnkeys}
+xcrun notarytool history --keychain-profile "$notary_profile" >/dev/null ||
+    fail "Cannot sign in to notarize. Run: xcrun notarytool store-credentials $notary_profile"
+
+swift test
+MACNKEYS_SIGN_IDENTITY=$identity MACNKEYS_SIGN_TIMESTAMP=true MACNKEYS_VERSION=$version Scripts/build-app
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+app="$work/MacNKeys.app"
+ditto dist/MacNKeys.app "$app"
+
+echo "Waiting for Apple to notarize the app..."
+ditto -c -k --keepParent "$app" "$work/upload.zip"
+notarize "$work/upload.zip"
+xcrun stapler staple "$app"
+xcrun stapler validate "$app"
+spctl --assess --type execute --verbose=2 "$app"
+
+# Zipped again because the notarization ticket is now attached to the app.
+output=dist/release
+archive="$output/MacNKeys-$version.zip"
+cask="$output/macnkeys.rb"
+mkdir -p "$output"
+rm -f "$archive"
+ditto -c -k --keepParent "$app" "$archive"
+checksum=$(shasum -a 256 "$archive" | awk '{ print $1 }')
+sed -e "s/@VERSION@/$version/" -e "s/@SHA256@/$checksum/" Packaging/Homebrew/macnkeys.rb >"$cask"
+echo "Created $PWD/$archive"
+
+if ! $publish; then
+    echo "Not published. Run Scripts/release $version --publish from main to publish it."
+    exit 0
+fi
+
+git tag -a "$tag" -m "Mac n Keys $version"
+git push --quiet origin "$tag"
+release=(gh release create "$tag" "$archive" --repo "$repo" --verify-tag --title "Mac n Keys $version" --generate-notes)
+if [[ "$version" == *-beta.* ]]; then
+    release+=(--prerelease)
+fi
+"${release[@]}"
+update_tap || fail "$tag is released, but the cask was not updated. Copy $cask to Casks/macnkeys.rb in $tap."
+echo "Published. Install with: brew install --cask bcbogdan/tap/macnkeys"
