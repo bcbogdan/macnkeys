@@ -20,6 +20,10 @@ let package = Package(
         .testTarget(
             name: "MackeysCoreTests",
             dependencies: ["MackeysCore"]
+        ),
+        .testTarget(
+            name: "MackeysTests",
+            dependencies: ["Mackeys", "MackeysCore"]
         )
     ]
 )

@@ -4,6 +4,7 @@ import SwiftUI
 struct ShortcutTable: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var appState: MackeysAppState
+    @EnvironmentObject private var apps: AppDirectory
     let sections: [ShortcutSection]
 
     var body: some View {
@@ -24,7 +25,7 @@ struct ShortcutTable: View {
 
             TableColumn("Action") { row in
                 HStack(spacing: 6) {
-                    ShortcutIcon(action: row.rule.action)
+                    ShortcutIcon(action: row.rule.action, apps: apps)
                     Text(row.title)
                         .lineLimit(1)
                         .foregroundStyle(row.rule.enabled ? .primary : .secondary)
@@ -101,9 +102,10 @@ struct WarningBadge: View {
     }
 }
 
+/// Takes `apps` directly because SwiftUI can rebuild table cells without their environment objects, which is fatal.
 struct ShortcutIcon: View {
-    @EnvironmentObject private var apps: AppDirectory
     let action: ShortcutAction
+    let apps: AppDirectory
 
     var body: some View {
         icon
