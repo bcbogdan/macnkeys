@@ -16,26 +16,23 @@ struct RemapsPage: View {
         PageLayout(
             title: "Key remaps",
             subtitle: "Change what a key does, on every keyboard or just one.",
-            editorID: model.remapEditor?.id,
-            editedRow: model.remapEditor?.original?.id,
-            cursor: model.remapSelection.cursor
+            model: model
         ) {
             Button { model.newRemap() } label: {
                 Label("New remap", systemImage: "plus")
             }
             .buttonStyle(.theme(.primary))
             .disabled(!appState.canEditConfig)
+        } notices: {
+            notices
         } content: {
-            VStack(spacing: Theme.Space.m) {
-                if let remapImport = model.remapImport {
-                    RemapImportView(remapImport: remapImport, model: model)
-                }
-                notices
+            if let remapImport = model.remapImport {
+                RemapImportView(remapImport: remapImport, model: model)
+            } else {
                 controls
                 list
-                KeyboardList(rows: keyboards) { model.page = .settings }.padding(.top, Theme.Space.m)
             }
-            .motion(Theme.Motion.standard, value: model.remapEditor?.id)
+            KeyboardList(rows: keyboards) { model.page = .settings }.layoutPriority(1)
         }
     }
 
@@ -96,9 +93,19 @@ struct RemapsPage: View {
         )
 
         if !rows.isEmpty || model.remapEditor != nil {
-            ListSurface {
-                if let editor = model.remapEditor, !rows.contains(where: { $0.id == editor.original?.id }) {
-                    RemapEditorView(editor: editor, model: model, isBelowRow: false).id(editor.id)
+            let looseEditor = model.remapEditor.flatMap { editor in
+                rows.contains { $0.id == editor.original?.id } ? nil : editor
+            }
+
+            ScrollingList(
+                rowCount: rows.count,
+                cursor: model.remapSelection.cursor,
+                editor: looseEditor?.id.uuidString ?? model.remapEditor?.original?.id
+            ) {
+                if let looseEditor {
+                    RemapEditorView(editor: looseEditor, model: model, isBelowRow: false)
+                        .containsEditor()
+                        .id(looseEditor.id.uuidString)
                 }
                 ForEach(rows) { row in
                     VStack(spacing: 0) {
@@ -107,9 +114,11 @@ struct RemapsPage: View {
                             RemapEditorView(editor: editor, model: model, isBelowRow: true).id(editor.id)
                         }
                     }
+                    .containsEditor(row.id == model.remapEditor?.original?.id)
                 }
             }
             .motion(Theme.Motion.standard, value: rows.map(\.id))
+            .motion(Theme.Motion.standard, value: model.remapEditor?.id)
         } else if appState.loadedConfig != nil {
             EmptyList(
                 title: "No key remaps yet",
@@ -216,6 +225,10 @@ struct RemapRowView: View {
 }
 
 private struct KeyboardList: View {
+    private static let rowHeight: CGFloat = 34
+    /// The half row shows that there are more.
+    private static let visibleRows: CGFloat = 3.5
+
     let rows: [KeyboardStatusRow]
     let showPermissions: () -> Void
 
@@ -227,24 +240,34 @@ private struct KeyboardList: View {
                         .buttonStyle(.theme(.secondary, small: true))
                 }
             } content: {
-                ForEach(rows) { row in
-                    if row.id != rows.first?.id {
-                        Hairline().padding(.leading, 14)
+                if CGFloat(rows.count) > Self.visibleRows {
+                    ScrollArea(fade: Theme.surface, maxHeight: Self.rowHeight * Self.visibleRows) {
+                        VStack(spacing: 0) { keyboards }
                     }
-                    HStack(spacing: Theme.Space.s) {
-                        Text(row.name).font(Typography.body).foregroundColor(Theme.text).lineLimit(1)
-                        Spacer(minLength: 0)
-                        if row.status.isProblem {
-                            ProblemText(message: row.status.label)
-                        } else {
-                            HelpText(row.status.label)
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 36)
-                    .accessibilityElement(children: .contain)
+                } else {
+                    keyboards
                 }
             }
+        }
+    }
+
+    private var keyboards: some View {
+        ForEach(rows) { row in
+            if row.id != rows.first?.id {
+                Hairline().padding(.leading, 14)
+            }
+            HStack(spacing: Theme.Space.s) {
+                Text(row.name).font(Typography.body).foregroundColor(Theme.text).lineLimit(1)
+                Spacer(minLength: 0)
+                if row.status.isProblem {
+                    ProblemText(message: row.status.label)
+                } else {
+                    HelpText(row.status.label)
+                }
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: Self.rowHeight)
+            .accessibilityElement(children: .contain)
         }
     }
 }

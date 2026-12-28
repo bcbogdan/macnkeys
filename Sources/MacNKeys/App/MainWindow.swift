@@ -5,8 +5,8 @@ import SwiftUI
 /// The window with the pages in its toolbar. It also routes the keys of the focused list, because `onKeyPress` needs
 /// macOS 14.
 final class MainWindow: NSWindow, NSToolbarDelegate {
-    static let defaultSize = NSSize(width: 880, height: 740)
-    static let minimumSize = NSSize(width: 680, height: 500)
+    static let defaultSize = NSSize(width: 880, height: 760)
+    static let minimumSize = NSSize(width: 680, height: 560)
     private static let pagesItem = NSToolbarItem.Identifier("Pages")
 
     private let model: AppModel
@@ -33,6 +33,16 @@ final class MainWindow: NSWindow, NSToolbarDelegate {
         contentView = content
         contentMinSize = Self.minimumSize
         isReleasedWhenClosed = false
+    }
+
+    /// The saved frame may come from a version that allowed smaller windows.
+    func growToMinimumSize() {
+        let size = contentLayoutRect.size
+        if size.width < Self.minimumSize.width || size.height < Self.minimumSize.height {
+            setContentSize(NSSize(
+                width: max(size.width, Self.minimumSize.width), height: max(size.height, Self.minimumSize.height)
+            ))
+        }
     }
 
     private func makeToolbar() -> NSToolbar {

@@ -6,6 +6,8 @@ import SwiftUI
 @MainActor
 final class AppDirectory: ObservableObject {
     @Published private(set) var installed: [InstalledApp] = []
+    /// Goes up when names may have changed or apps may have gone missing.
+    private(set) var revision = 0
 
     /// The icon macOS has for this is a white sheet of paper, which stands out more than any real app.
     private static let missingIcon = NSImage(size: NSSize(width: 32, height: 32), flipped: false) { bounds in
@@ -36,6 +38,7 @@ final class AppDirectory: ObservableObject {
         let apps = await loadInstalled()
         lookups = [:]
         isLoaded = true
+        revision += 1
         installed = apps
     }
 

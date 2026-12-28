@@ -2,6 +2,9 @@ import MacNKeysCore
 import SwiftUI
 
 struct SettingsPage: View {
+    /// Keeps the scroller beside the buttons instead of on them.
+    private static let scrollerGutter = Theme.Size.pageMargin - Theme.Space.xs
+
     @ObservedObject var model: AppModel
     @ObservedObject var appState: MacNKeysAppState
     @ObservedObject var loginItem: LoginItemModel
@@ -15,33 +18,42 @@ struct SettingsPage: View {
     }
 
     var body: some View {
-        PageLayout(title: "Settings", subtitle: "Startup, the config file and what macOS allows.") {
+        PageLayout(title: "Settings", subtitle: "Startup, the config file and what macOS allows.", model: model) {
+            EmptyView()
+        } notices: {
             EmptyView()
         } content: {
-            VStack(spacing: Theme.Space.xl) {
-                ListSection(title: "General") { EmptyView() } content: {
-                    startup.settingsRow()
-                    Hairline().padding(.leading, 14)
-                    config.settingsRow()
-                }
-                ListSection(title: "Permissions") { EmptyView() } content: {
-                    ForEach(PermissionKind.allCases) { kind in
-                        if kind != PermissionKind.allCases.first {
-                            Hairline().padding(.leading, 14)
-                        }
-                        PermissionRow(
-                            kind: kind,
-                            status: permissions.statuses[kind],
-                            onRequest: { Task { await permissions.request(kind) } },
-                            onOpenSettings: { permissions.openSettings(for: kind) }
-                        )
-                        .settingsRow()
-                    }
-                }
-                about
+            ScrollArea(fade: Theme.background) {
+                sections.padding(.horizontal, Self.scrollerGutter)
             }
+            .padding(.horizontal, -Self.scrollerGutter)
         }
         .task { await permissions.refresh() }
+    }
+
+    private var sections: some View {
+        VStack(spacing: Theme.Space.xl) {
+            ListSection(title: "General") { EmptyView() } content: {
+                startup.settingsRow()
+                Hairline().padding(.leading, 14)
+                config.settingsRow()
+            }
+            ListSection(title: "Permissions") { EmptyView() } content: {
+                ForEach(PermissionKind.allCases) { kind in
+                    if kind != PermissionKind.allCases.first {
+                        Hairline().padding(.leading, 14)
+                    }
+                    PermissionRow(
+                        kind: kind,
+                        status: permissions.statuses[kind],
+                        onRequest: { Task { await permissions.request(kind) } },
+                        onOpenSettings: { permissions.openSettings(for: kind) }
+                    )
+                    .settingsRow()
+                }
+            }
+            about
+        }
     }
 
     private var about: some View {

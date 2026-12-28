@@ -21,12 +21,16 @@ struct Panel<Content: View>: View {
     }
 }
 
-/// An editor inside a list, below the row it belongs to or first if it is for something new.
-struct EditorDrawer<Content: View>: View {
+/// An editor inside a list, below the row it belongs to or first if it is for something new. While its end is out of view,
+/// its buttons float at the bottom of the list.
+struct EditorDrawer<Content: View, Actions: View>: View {
     let title: String
     /// Not needed below a row, which already says what is being edited.
     let showsTitle: Bool
     @ViewBuilder var content: Content
+    @ViewBuilder var actions: Actions
+
+    @Environment(\.scrollViewportHeight) private var viewportHeight
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.l) {
@@ -38,11 +42,33 @@ struct EditorDrawer<Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Theme.Space.l)
         .padding(.top, showsTitle ? Theme.Space.l : Theme.Space.xs)
-        .padding(.bottom, Theme.Space.l)
+        .padding(.bottom, Theme.Size.editorBar + Theme.Space.xs)
         .background(Theme.surfaceOpen)
+        .overlay {
+            GeometryReader { drawer in
+                let end = drawer.size.height - Theme.Size.editorBar
+                let top = barTop(drawerTop: drawer.frame(in: .named(ScrollMetrics.space)).minY, end: end)
+                actions
+                    .padding(.horizontal, Theme.Space.l)
+                    .frame(height: Theme.Size.editorBar)
+                    .background(Theme.surfaceOpen)
+                    .overlay(alignment: .top) {
+                        Hairline().opacity(top < end - 1 ? 1 : 0)
+                    }
+                    .offset(y: top)
+            }
+        }
         .transition(.opacity)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
+    }
+
+    private func barTop(drawerTop: CGFloat, end: CGFloat) -> CGFloat {
+        guard let viewportHeight else {
+            return end
+        }
+
+        return min(max(viewportHeight - drawerTop - Theme.Size.editorBar, 0), end)
     }
 }
 

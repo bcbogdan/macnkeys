@@ -152,8 +152,8 @@ This clears all key mappings from every tool, not only Mac n Keys. Restarting th
 ```sh
 swift build
 swift test
-Scripts/build-app                                # uses .build/packaging, separate from the builds above
-Scripts/generate-icon Packaging/AppIcon.icns     # after replacing Packaging/Brand/AppIcon.png
+Scripts/build-app                                     # uses .build/packaging, separate from the builds above
+Scripts/generate-icon Packaging/MacNKeysIcon.icns     # after replacing Packaging/Brand/AppIcon.png
 ```
 
 Titles use [Fredoka](https://github.com/hafontia/Fredoka-One) from `Packaging/Fonts`, under the SIL Open Font License. Only the packaged app has it: tests and `swift run` fall back to the rounded system font.

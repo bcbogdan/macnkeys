@@ -3,12 +3,12 @@
 | File | Use |
 | --- | --- |
 | `AppIcon.png` | Master of the color icon, on a transparent background and without a shadow |
-| `AppIcon-small.svg` | Simplified icon for 16 and 32 px, where the master turns to noise |
+| `AppIcon-small.svg` | Simplified icon for 16 px, where the master turns to noise |
 | `BrandMark.svg` | One-color mark. Its `cutouts` path is unfilled, so the gaps are transparent |
 
 ## Replacing the icon
 
-Replace `AppIcon.png`, then run `Scripts/generate-icon Packaging/AppIcon.icns`. Any resolution works, but the art should
+Replace `AppIcon.png`, then run `Scripts/generate-icon Packaging/MacNKeysIcon.icns`. Any resolution works, but the art should
 be at least 844 px tall. Transparent margins are trimmed. The script adds the shadow and places the art on the icon grid.
 Delete `AppIcon-small.svg` to use the master at every size.
 

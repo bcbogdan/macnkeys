@@ -68,6 +68,10 @@ public struct ShortcutList {
         category: ShortcutCategory?,
         appName: (String) -> String
     ) -> [ShortcutRow] {
+        if category == nil, query.isEmpty {
+            return rows
+        }
+
         let search = ShortcutSearch(query)
         return rows.filter { row in
             (category == nil || row.category == category)

@@ -57,7 +57,7 @@ struct SearchableList: View {
                     }
                 }
             }
-            .frame(height: Theme.Size.picker)
+            .frame(minHeight: Theme.Size.pickerMinimum, idealHeight: Theme.Size.picker, maxHeight: Theme.Size.picker)
             .overlay {
                 if items.isEmpty {
                     HelpText("Nothing matches this search.")

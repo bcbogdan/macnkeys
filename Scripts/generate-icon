@@ -7,7 +7,7 @@ struct IconArtwork {
     /// Apple's grid gives a square icon 824 of 1024 points. This one is narrower than tall, so it gets a
     /// little more height to look as large as its neighbors.
     static let height: CGFloat = 844
-    static let largestSmallSize = 32
+    static let largestSmallSize = 16
     static let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
 
     private let master: CGImage

@@ -8,11 +8,16 @@ struct RemapImportView: View {
 
     var body: some View {
         Panel(title: "Import from Karabiner-Elements") {
-            HelpText("Reads the profile selected in Karabiner. Karabiner’s own settings are not changed.")
+            ScrollArea(fade: Theme.surface) {
+                VStack(alignment: .leading, spacing: Theme.Space.l) {
+                    HelpText("Reads the profile selected in Karabiner. Karabiner’s own settings are not changed.")
 
-            switch remapImport {
-            case .failed(let message): ProblemText(message: message, isError: true)
-            case .plan(let plan): preview(plan)
+                    switch remapImport {
+                    case .failed(let message): ProblemText(message: message, isError: true)
+                    case .plan(let plan): preview(plan)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             EditorActions(

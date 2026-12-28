@@ -24,6 +24,7 @@ struct ShortcutEditorView: View {
                 trigger.frame(width: Theme.Size.editorSidebar)
                 action.frame(maxWidth: .infinity)
             }
+        } actions: {
             EditorActions(
                 hint: editor.isDirty ? editor.draft.problem?.message : nil,
                 saveTitle: editor.original == nil ? "Create shortcut" : "Save changes",

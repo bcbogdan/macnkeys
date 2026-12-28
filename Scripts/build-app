@@ -91,7 +91,7 @@ bundle="$staging/MacNKeys.app"
 info="$bundle/Contents/Info.plist"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
 cp "$products/MacNKeys" "$bundle/Contents/MacOS/MacNKeys"
-cp Packaging/AppIcon.icns "$bundle/Contents/Resources/AppIcon.icns"
+cp Packaging/MacNKeysIcon.icns "$bundle/Contents/Resources/MacNKeysIcon.icns"
 cp -R Packaging/Fonts "$bundle/Contents/Resources/Fonts"
 cp Packaging/Info.plist "$info"
 

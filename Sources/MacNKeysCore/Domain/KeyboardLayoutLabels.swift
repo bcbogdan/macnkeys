@@ -60,6 +60,16 @@ public enum KeyboardLayoutLabels {
             + [keyChord.key.symbol ?? label(for: keyChord.key)]
     }
 
+    /// Changes whenever the labels may.
+    public static var layoutID: String? {
+        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+              let property = TISGetInputSourceProperty(source, kTISPropertyInputSourceID) else {
+            return nil
+        }
+
+        return Unmanaged<CFString>.fromOpaque(property).takeUnretainedValue() as String
+    }
+
     public static func label(for key: Key) -> String {
         switch key {
         case .character, .punctuation:

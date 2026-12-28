@@ -19,27 +19,22 @@ struct ShortcutsPage: View {
             title: "Mac n Keys",
             subtitle: "Every shortcut on this Mac, in one place.",
             isBranded: true,
-            editorID: model.shortcutEditor?.id,
-            editedRow: model.shortcutEditor?.original?.id,
-            searchRequests: model.searchRequests,
-            cursor: model.shortcutSelection.cursor
+            model: model
         ) {
             Button(action: model.newShortcut) {
                 Label("New shortcut", systemImage: "plus")
             }
             .buttonStyle(.theme(.primary))
             .disabled(!appState.canEditConfig)
+        } notices: {
+            pauseNotice
+            actionErrorNotice
+            accessibilityNotice(isNeeded: list.rows.contains { $0.category == .windows && $0.rule.enabled })
         } content: {
-            VStack(spacing: Theme.Space.m) {
-                pauseNotice
-                actionErrorNotice
-                accessibilityNotice(isNeeded: list.rows.contains { $0.category == .windows && $0.rule.enabled })
-                if !list.rows.isEmpty {
-                    ShortcutFilters(model: model, list: list)
-                }
-                rows(isEmpty: list.rows.isEmpty)
+            if !list.rows.isEmpty {
+                ShortcutFilters(model: model, list: list)
             }
-            .motion(Theme.Motion.standard, value: model.shortcutEditor?.id)
+            rows(isEmpty: list.rows.isEmpty)
         }
     }
 
@@ -87,9 +82,16 @@ struct ShortcutsPage: View {
         }
 
         if !rows.isEmpty || looseEditor != nil {
-            ListSurface {
+            ScrollingList(
+                rowCount: rows.count,
+                cursor: model.shortcutSelection.cursor,
+                editor: looseEditor?.id.uuidString ?? model.shortcutEditor?.original?.id,
+                filter: [model.searchText, model.category, model.searchRequests]
+            ) {
                 if let looseEditor {
-                    ShortcutEditorView(editor: looseEditor, model: model, isBelowRow: false).id(looseEditor.id)
+                    ShortcutEditorView(editor: looseEditor, model: model, isBelowRow: false)
+                        .containsEditor()
+                        .id(looseEditor.id.uuidString)
                 }
                 ForEach(rows) { row in
                     VStack(spacing: 0) {
@@ -98,9 +100,11 @@ struct ShortcutsPage: View {
                             ShortcutEditorView(editor: editor, model: model, isBelowRow: true).id(editor.id)
                         }
                     }
+                    .containsEditor(row.id == model.shortcutEditor?.original?.id)
                 }
             }
             .motion(Theme.Motion.standard, value: rows.map(\.id))
+            .motion(Theme.Motion.standard, value: model.shortcutEditor?.id)
         }
 
         if rows.isEmpty, !isEmpty {
